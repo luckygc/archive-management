@@ -5,19 +5,38 @@ import java.util.regex.Pattern;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 
+import github.luckygc.am.common.exception.BadRequestException;
 import github.luckygc.am.module.archive.ArchiveLevel;
 import github.luckygc.am.module.archive.metadata.service.ArchiveMetadataTypes.ArchiveCategoryDto;
 
 /** 动态档案表命名规则。 */
 public final class ArchiveDynamicTableNames {
 
+    public static final String ITEM_LINE_TABLE_PREFIX = "am_archive_item_line_";
+
     private static final int POSTGRESQL_IDENTIFIER_LIMIT = 63;
     private static final int HASH_SUFFIX_LENGTH = 12;
+    private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("[a-z][a-z0-9_]*");
     private static final Pattern NON_IDENTIFIER_CHARS = Pattern.compile("[^a-z0-9_]+");
     private static final Pattern REPEATED_UNDERSCORES = Pattern.compile("_+");
 
     private ArchiveDynamicTableNames() {}
+
+    public static String lineTableName(String categoryCode, String tableCode) {
+        return stableIdentifier(ITEM_LINE_TABLE_PREFIX, categoryCode + "_" + tableCode);
+    }
+
+    public static void validateLineTableIdentifier(@Nullable String value, String message) {
+        if (StringUtils.isBlank(value)
+                || value.length() > POSTGRESQL_IDENTIFIER_LIMIT
+                || !value.startsWith(ITEM_LINE_TABLE_PREFIX)
+                || value.length() == ITEM_LINE_TABLE_PREFIX.length()
+                || !IDENTIFIER_PATTERN.matcher(value).matches()) {
+            throw new BadRequestException(message);
+        }
+    }
 
     public static ArchiveLevel normalizeArchiveLevel(ArchiveLevel archiveLevel) {
         return archiveLevel == null ? ArchiveLevel.ITEM : archiveLevel;

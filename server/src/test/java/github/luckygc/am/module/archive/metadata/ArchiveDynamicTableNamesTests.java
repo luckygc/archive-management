@@ -1,9 +1,12 @@
 package github.luckygc.am.module.archive.metadata;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 
+import github.luckygc.am.common.exception.BadRequestException;
 import github.luckygc.am.module.archive.ArchiveLevel;
 import github.luckygc.am.module.archive.metadata.service.ArchiveMetadataTypes.ArchiveCategoryDto;
 
@@ -70,5 +73,50 @@ class ArchiveDynamicTableNamesTests {
         assertThat(first).startsWith("am_archive_item_data_a_b_");
         assertThat(second).startsWith("am_archive_item_data_a_b_");
         assertThat(first).isNotEqualTo(second);
+    }
+
+    @Test
+    void shouldDeriveAndValidatePrefixedLineTableNames() {
+        String derived = ArchiveDynamicTableNames.lineTableName("contract", "party");
+
+        assertThat(derived).startsWith("am_archive_item_line_");
+        assertThat(derived).hasSizeLessThanOrEqualTo(63);
+        assertThatCode(() -> ArchiveDynamicTableNames.validateLineTableIdentifier(derived, "非法"))
+                .doesNotThrowAnyException();
+
+        assertThatThrownBy(
+                        () ->
+                                ArchiveDynamicTableNames.validateLineTableIdentifier(
+                                        "am_authentication_user", "动态明细表名非法"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("动态明细表名非法");
+
+        assertThatThrownBy(
+                        () ->
+                                ArchiveDynamicTableNames.validateLineTableIdentifier(
+                                        "am_archive_item_line_", "动态明细表名非法"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("动态明细表名非法");
+
+        assertThatThrownBy(
+                        () ->
+                                ArchiveDynamicTableNames.validateLineTableIdentifier(
+                                        "am_archive_item_line_" + "a".repeat(43), "动态明细表名非法"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("动态明细表名非法");
+
+        assertThatThrownBy(
+                        () ->
+                                ArchiveDynamicTableNames.validateLineTableIdentifier(
+                                        "am_archive_item_line_bad-name", "动态明细表名非法"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("动态明细表名非法");
+
+        assertThatThrownBy(
+                        () ->
+                                ArchiveDynamicTableNames.validateLineTableIdentifier(
+                                        null, "动态明细表名非法"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("动态明细表名非法");
     }
 }

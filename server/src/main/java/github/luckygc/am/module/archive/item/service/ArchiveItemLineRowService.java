@@ -31,6 +31,7 @@ import github.luckygc.am.module.archive.mapper.ArchiveItemLineRowRequests.Archiv
 import github.luckygc.am.module.archive.mapper.ArchiveItemLineRowRequests.ArchiveItemLineRowUpdateRequest;
 import github.luckygc.am.module.archive.mapper.ArchiveMapper;
 import github.luckygc.am.module.archive.mapper.ArchiveSqlAssignment;
+import github.luckygc.am.module.archive.metadata.ArchiveDynamicTableNames;
 import github.luckygc.am.module.archive.metadata.ArchiveFieldType;
 import github.luckygc.am.module.authorization.service.AuthorizationPermissionCode;
 import github.luckygc.am.module.authorization.service.AuthorizationPermissionService;
@@ -89,7 +90,7 @@ public class ArchiveItemLineRowService {
                 continue;
             }
             String tableName = string(tableRow, "physicalTableName");
-            validateIdentifier(tableName, "动态明细表名非法");
+            ArchiveDynamicTableNames.validateLineTableIdentifier(tableName, "动态明细表名非法");
             if (archiveMapper.tableExists(tableName) == 0) {
                 continue;
             }
@@ -218,7 +219,7 @@ public class ArchiveItemLineRowService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "明细表不存在");
         }
         String tableName = string(tableRow, "physicalTableName");
-        validateIdentifier(tableName, "动态明细表名非法");
+        ArchiveDynamicTableNames.validateLineTableIdentifier(tableName, "动态明细表名非法");
         List<ArchiveItemLineFieldDto> fields =
                 archiveMapper.listItemLineFields(lineTableId).stream()
                         .map(this::toField)
