@@ -1,6 +1,7 @@
 package github.luckygc.am.module.authorization.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -10,9 +11,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import github.luckygc.am.common.exception.BadRequestException;
 import github.luckygc.am.common.security.AccessTokenGrant;
@@ -51,6 +55,11 @@ class AuthorizationPermissionServiceTests {
                         rolePermissionRepository,
                         userRoleRelationRepository,
                         serviceAccountRoleService);
+    }
+
+    @AfterEach
+    void tearDown() {
+        AccessTokenGrantHolder.clear();
     }
 
     @Test
@@ -160,6 +169,124 @@ class AuthorizationPermissionServiceTests {
             assertThat(permissionService.listUserPermissionCodes(-1L))
                     .containsExactly("archive:item:read");
             assertThat(permissionService.isSuperAdmin(-1L)).isFalse();
+        } finally {
+            AccessTokenGrantHolder.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("会话用户未分配角色时拒绝权限检查")
+    void sessionUserWithoutRolesShouldBeDenied() {
+        when(userRoleRelationRepository.findByUserId(7L)).thenReturn(List.of());
+
+        assertThat(permissionService.hasPermission(7L, "archive:item:read")).isFalse();
+        assertThatThrownBy(
+                        () ->
+                                permissionService.requirePermission(
+                                        7L, AuthorizationPermissionCode.ARCHIVE_ITEM_READ))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("会话用户角色缺少目标权限时拒绝权限检查")
+    void sessionUserWithRoleLackingPermissionShouldBeDenied() {
+        when(userRoleRelationRepository.findByUserId(7L)).thenReturn(List.of(userRole(7L, 1L)));
+        when(roleRepository.findById(1L)).thenReturn(Optional.of(enabledRole(1L)));
+        when(rolePermissionRepository.findByRoleId(1L)).thenReturn(List.of(relation(1L, 10L)));
+        when(permissionRepository.findById(10L))
+                .thenReturn(Optional.of(permission(10L, "archive:item:read")));
+
+        assertThat(permissionService.hasPermission(7L, "archive:item:create")).isFalse();
+        assertThatThrownBy(
+                        () ->
+                                permissionService.requirePermission(
+                                        7L, AuthorizationPermissionCode.ARCHIVE_ITEM_CREATE))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("会话用户仅持有停用角色时拒绝权限检查")
+    void sessionUserWithDisabledRoleShouldBeDenied() {
+        when(userRoleRelationRepository.findByUserId(7L)).thenReturn(List.of(userRole(7L, 1L)));
+        when(roleRepository.findById(1L)).thenReturn(Optional.of(disabledRole(1L)));
+        when(rolePermissionRepository.findByRoleId(1L)).thenReturn(List.of(relation(1L, 10L)));
+        when(permissionRepository.findById(10L))
+                .thenReturn(Optional.of(permission(10L, "archive:item:read")));
+
+        assertThat(permissionService.hasPermission(7L, "archive:item:read")).isFalse();
+        assertThatThrownBy(
+                        () ->
+                                permissionService.requirePermission(
+                                        7L, AuthorizationPermissionCode.ARCHIVE_ITEM_READ))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("会话用户持有启用角色且包含目标权限时放行")
+    void sessionUserWithEnabledRoleHoldingPermissionShouldBeAllowed() {
+        when(userRoleRelationRepository.findByUserId(7L)).thenReturn(List.of(userRole(7L, 1L)));
+        when(roleRepository.findById(1L)).thenReturn(Optional.of(enabledRole(1L)));
+        when(rolePermissionRepository.findByRoleId(1L)).thenReturn(List.of(relation(1L, 10L)));
+        when(permissionRepository.findById(10L))
+                .thenReturn(Optional.of(permission(10L, "archive:item:read")));
+
+        assertThat(permissionService.hasPermission(7L, "archive:item:read")).isTrue();
+        assertThatCode(
+                        () ->
+                                permissionService.requirePermission(
+                                        7L, AuthorizationPermissionCode.ARCHIVE_ITEM_READ))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("用户令牌 scope 只允许用户角色权限与令牌范围的交集")
+    void userTokenScopeShouldRestrictPermissionsToIntersection() {
+        when(userRoleRelationRepository.findByUserId(7L)).thenReturn(List.of(userRole(7L, 1L)));
+        when(roleRepository.findById(1L)).thenReturn(Optional.of(enabledRole(1L)));
+        when(rolePermissionRepository.findByRoleId(1L))
+                .thenReturn(List.of(relation(1L, 10L), relation(1L, 11L)));
+        when(permissionRepository.findById(10L))
+                .thenReturn(Optional.of(permission(10L, "archive:item:read")));
+        when(permissionRepository.findById(11L))
+                .thenReturn(Optional.of(permission(11L, "archive:item:create")));
+        AccessTokenGrantHolder.set(
+                new AccessTokenGrant(
+                        2L,
+                        AccessTokenSubjectType.USER,
+                        7L,
+                        7L,
+                        Set.of("archive:item:read", "archive:item:delete")));
+        try {
+            assertThat(permissionService.hasPermission(7L, "archive:item:read")).isTrue();
+            assertThatCode(
+                            () ->
+                                    permissionService.requirePermission(
+                                            7L, AuthorizationPermissionCode.ARCHIVE_ITEM_READ))
+                    .doesNotThrowAnyException();
+
+            assertThat(permissionService.hasPermission(7L, "archive:item:create")).isFalse();
+            assertThatThrownBy(
+                            () ->
+                                    permissionService.requirePermission(
+                                            7L, AuthorizationPermissionCode.ARCHIVE_ITEM_CREATE))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+
+            assertThat(permissionService.hasPermission(7L, "archive:item:delete")).isFalse();
+            assertThatThrownBy(
+                            () ->
+                                    permissionService.requirePermission(
+                                            7L, AuthorizationPermissionCode.ARCHIVE_ITEM_DELETE))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
         } finally {
             AccessTokenGrantHolder.clear();
         }
