@@ -207,7 +207,7 @@ const {
                 <el-form-item label="说明" prop="description">
                     <el-input v-model="form.description" :rows="3" type="textarea" />
                 </el-form-item>
-                <el-form-item>
+                <el-form-item label="启用">
                     <el-switch v-model="form.enabled" active-text="启用" inactive-text="停用" />
                 </el-form-item>
             </el-form>

@@ -7,6 +7,7 @@ import type {
 import { Search } from "@element-plus/icons-vue";
 import { onMounted, reactive, ref } from "vue";
 
+import AmAccessibleField from "@/shared/components/AmAccessibleField.vue";
 import CursorPagination from "@/shared/components/CursorPagination.vue";
 import { AmDataTable } from "@/shared/components/data-table";
 
@@ -115,40 +116,56 @@ onMounted(loadEvents);
         </div>
         <el-card class="am-page__filter" shadow="never">
             <el-form :inline="true" :model="form" @submit.prevent="search">
-                <el-form-item
-                    ><el-select
-                        v-model="form.eventType"
-                        clearable
-                        placeholder="事件类型"
-                        style="width: 140px"
-                        ><el-option
-                            v-for="option in eventTypeOptions"
-                            :key="option.value"
-                            :label="option.label"
-                            :value="option.value" /></el-select
-                ></el-form-item>
-                <el-form-item
-                    ><el-input
-                        v-model="form.username"
-                        clearable
-                        placeholder="账号"
-                        style="width: 160px"
-                /></el-form-item>
-                <el-form-item
-                    ><el-input
-                        v-model="form.keyword"
-                        clearable
-                        placeholder="关键字"
-                        style="width: 220px"
-                /></el-form-item>
-                <el-form-item
-                    ><el-date-picker
-                        v-model="form.occurredRange"
-                        type="datetimerange"
-                        value-format="YYYY-MM-DDTHH:mm:ss"
-                        start-placeholder="开始时间"
-                        end-placeholder="结束时间"
-                /></el-form-item>
+                <AmAccessibleField label="事件类型" hide-label>
+                    <template #default="{ ariaLabel }">
+                        <el-select
+                            v-model="form.eventType"
+                            clearable
+                            placeholder="事件类型"
+                            :aria-label="ariaLabel"
+                            style="width: 140px"
+                            ><el-option
+                                v-for="option in eventTypeOptions"
+                                :key="option.value"
+                                :label="option.label"
+                                :value="option.value"
+                        /></el-select>
+                    </template>
+                </AmAccessibleField>
+                <AmAccessibleField label="账号" hide-label>
+                    <template #default="{ ariaLabel }">
+                        <el-input
+                            v-model="form.username"
+                            clearable
+                            placeholder="账号"
+                            :aria-label="ariaLabel"
+                            style="width: 160px"
+                        />
+                    </template>
+                </AmAccessibleField>
+                <AmAccessibleField label="关键字" hide-label>
+                    <template #default="{ ariaLabel }">
+                        <el-input
+                            v-model="form.keyword"
+                            clearable
+                            placeholder="关键字"
+                            :aria-label="ariaLabel"
+                            style="width: 220px"
+                        />
+                    </template>
+                </AmAccessibleField>
+                <AmAccessibleField label="发生时间范围" hide-label>
+                    <template #default="{ ariaLabel }">
+                        <el-date-picker
+                            v-model="form.occurredRange"
+                            type="datetimerange"
+                            value-format="YYYY-MM-DDTHH:mm:ss"
+                            start-placeholder="开始时间"
+                            end-placeholder="结束时间"
+                            :aria-label="ariaLabel"
+                        />
+                    </template>
+                </AmAccessibleField>
                 <el-form-item
                     ><el-button native-type="submit" type="primary" :icon="Search">查询</el-button
                     ><el-button @click="reset">重置</el-button></el-form-item

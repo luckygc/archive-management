@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { watch } from "vue";
+import AmAccessibleField from "@/shared/components/AmAccessibleField.vue";
 import RequestErrorState from "@/shared/components/RequestErrorState.vue";
 import { AmDataTable } from "@/shared/components/data-table";
 import {
@@ -123,14 +124,18 @@ watch(
                     <el-checkbox v-model="review.handoverCompleted">
                         已核对移交清单并完成移交接收登记手续
                     </el-checkbox>
-                    <el-input
-                        v-model="review.remark"
-                        type="textarea"
-                        :rows="2"
-                        maxlength="500"
-                        show-word-limit
-                        placeholder="复核说明（可选）"
-                    />
+                    <el-form label-position="top">
+                        <AmAccessibleField label="复核说明">
+                            <el-input
+                                v-model="review.remark"
+                                type="textarea"
+                                :rows="2"
+                                maxlength="500"
+                                show-word-limit
+                                placeholder="复核说明（可选）"
+                            />
+                        </AmAccessibleField>
+                    </el-form>
                     <el-alert
                         v-if="!reviewCompleted"
                         title="完成全部人工确认后方可接收入正式馆藏"

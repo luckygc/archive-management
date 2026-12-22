@@ -5,7 +5,8 @@
     "type": "module",
     "scripts": {
         "dev": "vp dev",
-        "check": "vp lint src vite.config.ts && vue-tsc --noEmit",
+        "check:a11y": "node scripts/check-accessible-labels.mjs",
+        "check": "vp lint src vite.config.ts && vue-tsc --noEmit && pnpm run check:a11y",
         "check:deprecated": "vp lint --type-aware -D typescript/no-deprecated --quiet src vite.config.ts",
         "check:fix": "vp lint --fix src vite.config.ts && vue-tsc --noEmit",
         "lint": "vp lint src vite.config.ts",
