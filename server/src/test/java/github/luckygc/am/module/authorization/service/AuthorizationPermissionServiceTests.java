@@ -1,6 +1,7 @@
 package github.luckygc.am.module.authorization.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -13,6 +14,8 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import github.luckygc.am.common.exception.BadRequestException;
 import github.luckygc.am.common.security.AccessTokenGrant;
@@ -160,6 +163,117 @@ class AuthorizationPermissionServiceTests {
             assertThat(permissionService.listUserPermissionCodes(-1L))
                     .containsExactly("archive:item:read");
             assertThat(permissionService.isSuperAdmin(-1L)).isFalse();
+        } finally {
+            AccessTokenGrantHolder.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("无角色会话用户在缺少访问令牌时应被拒绝权限")
+    void sessionUserWithoutRolesShouldBeDeniedWhenGrantIsNull() {
+        when(userRoleRelationRepository.findByUserId(7L)).thenReturn(List.of());
+
+        assertThat(permissionService.hasPermission(7L, "authorization:permission:manage"))
+                .isFalse();
+        assertThatThrownBy(
+                        () ->
+                                permissionService.requirePermission(
+                                        7L,
+                                        AuthorizationPermissionCode
+                                                .AUTHORIZATION_PERMISSION_MANAGE))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex -> {
+                            ResponseStatusException statusException = (ResponseStatusException) ex;
+                            assertThat(statusException.getStatusCode())
+                                    .isEqualTo(HttpStatus.FORBIDDEN);
+                            assertThat(statusException.getReason()).isEqualTo("权限不足");
+                        });
+    }
+
+    @Test
+    @DisplayName("会话用户仅拥有启用角色绑定的权限")
+    void sessionUserWithEnabledRoleShouldOnlyHaveBoundPermissions() {
+        when(userRoleRelationRepository.findByUserId(7L)).thenReturn(List.of(userRole(7L, 1L)));
+        when(roleRepository.findById(1L)).thenReturn(Optional.of(enabledRole(1L)));
+        when(rolePermissionRepository.findByRoleId(1L)).thenReturn(List.of(relation(1L, 10L)));
+        when(permissionRepository.findById(10L))
+                .thenReturn(Optional.of(permission(10L, "archive:item:read")));
+
+        assertThat(permissionService.hasPermission(7L, "archive:item:read")).isTrue();
+        assertThat(permissionService.hasPermission(7L, "archive:item:create")).isFalse();
+        assertThatCode(
+                        () ->
+                                permissionService.requirePermission(
+                                        7L, AuthorizationPermissionCode.ARCHIVE_ITEM_READ))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(
+                        () ->
+                                permissionService.requirePermission(
+                                        7L, AuthorizationPermissionCode.ARCHIVE_ITEM_CREATE))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex -> {
+                            ResponseStatusException statusException = (ResponseStatusException) ex;
+                            assertThat(statusException.getStatusCode())
+                                    .isEqualTo(HttpStatus.FORBIDDEN);
+                            assertThat(statusException.getReason()).isEqualTo("权限不足");
+                        });
+    }
+
+    @Test
+    @DisplayName("个人访问令牌需要同时满足角色权限和令牌 scope")
+    void personalUserTokenShouldRequireBothRolePermissionAndGrantScope() {
+        when(userRoleRelationRepository.findByUserId(7L)).thenReturn(List.of(userRole(7L, 1L)));
+        when(roleRepository.findById(1L)).thenReturn(Optional.of(enabledRole(1L)));
+        when(rolePermissionRepository.findByRoleId(1L))
+                .thenReturn(List.of(relation(1L, 10L), relation(1L, 11L)));
+        when(permissionRepository.findById(10L))
+                .thenReturn(Optional.of(permission(10L, "archive:item:read")));
+        when(permissionRepository.findById(11L))
+                .thenReturn(Optional.of(permission(11L, "archive:item:create")));
+        AccessTokenGrantHolder.set(
+                new AccessTokenGrant(
+                        2L,
+                        AccessTokenSubjectType.USER,
+                        7L,
+                        7L,
+                        Set.of("archive:item:read", "archive:item:delete")));
+        try {
+            assertThat(permissionService.hasPermission(7L, "archive:item:read")).isTrue();
+            assertThat(permissionService.hasPermission(7L, "archive:item:create")).isFalse();
+            assertThat(permissionService.hasPermission(7L, "archive:item:delete")).isFalse();
+            assertThatCode(
+                            () ->
+                                    permissionService.requirePermission(
+                                            7L, AuthorizationPermissionCode.ARCHIVE_ITEM_READ))
+                    .doesNotThrowAnyException();
+            assertThatThrownBy(
+                            () ->
+                                    permissionService.requirePermission(
+                                            7L, AuthorizationPermissionCode.ARCHIVE_ITEM_CREATE))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .satisfies(
+                            ex -> {
+                                ResponseStatusException statusException =
+                                        (ResponseStatusException) ex;
+                                assertThat(statusException.getStatusCode())
+                                        .isEqualTo(HttpStatus.FORBIDDEN);
+                                assertThat(statusException.getReason()).isEqualTo("权限不足");
+                            });
+            assertThatThrownBy(
+                            () ->
+                                    permissionService.requirePermission(
+                                            7L, AuthorizationPermissionCode.ARCHIVE_ITEM_DELETE))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .satisfies(
+                            ex -> {
+                                ResponseStatusException statusException =
+                                        (ResponseStatusException) ex;
+                                assertThat(statusException.getStatusCode())
+                                        .isEqualTo(HttpStatus.FORBIDDEN);
+                                assertThat(statusException.getReason()).isEqualTo("权限不足");
+                            });
         } finally {
             AccessTokenGrantHolder.clear();
         }
