@@ -28,18 +28,33 @@ PC 端是高密度工作台：侧边菜单、多页签、表格、筛选、动�
 - **Archive Blue** (#1f5eff): 用于主按钮、当前选中态、关键数量和需要立即识别的状态。它不应用作大面积背景。
 - **Element Blue** (#409eff): 保留给 Element Plus 默认组件状态和图标兼容场景，避免在局部覆盖组件库状态色。
 
+### 语义状态色（WCAG 2.2 AA）
+
+所有语义状态色均通过 `:root` 中的 Element Plus CSS 变量统一覆盖，在 `#ffffff`、`#f5f7fb` 以及对应 Element Plus `light-9` 浅色底面上均满足 WCAG 2.2 SC 1.4.3 正文至少 `4.5:1` 对比度要求：
+
+- **Info** (`--el-color-info`: `#4f5b6e`): 用于提示性 Alert、信息态标签、辅助图标与说明信息（在 `#ffffff`、`#f5f7fb`、`#f4f4f5` 上分别达到 `6.88:1`、`6.41:1`、`6.26:1`）。
+- **Success** (`--el-color-success`: `#1f7a3e`): 用于成功状态标签、校验通过提示与 `.am-text-success`（在 `#ffffff`、`#f5f7fb`、`#f0f9eb` 上分别达到 `5.37:1`、`5.01:1`、`4.97:1`）。
+- **Warning** (`--el-color-warning`: `#9a5b00`): 用于待处理、风险提醒与警告态反馈（在 `#ffffff`、`#f5f7fb`、`#fdf6ec` 上分别达到 `5.43:1`、`5.06:1`、`5.06:1`）。
+- **Danger / Error** (`--el-color-danger` / `--el-color-error`: `#c92a2a`): 用于错误提示、危险操作与 `.am-form-error`（在 `#ffffff`、`#f5f7fb`、`#fef0f0` 上分别达到 `5.46:1`、`5.09:1`、`4.92:1`）。
+
 ### 中性色
 
-- **Workbench Mist** (#f5f7fb): PC 内容区背景。它负责把工作区和白色控件表面区分开。
+- **Workbench Mist** (#f5f7fb): PC 内容区背景（`--el-fill-color-light`）。它负责把工作区和白色控件表面区分开。
 - **Panel White** (#ffffff): 菜单、顶部栏、表格容器、表单区域和弹层表面。
-- **Ink Text** (#172033): 主要文本和页面对象名。
-- **Secondary Slate** (#596579): 次要文本、占位状态和说明性辅助文字。
-- **Divider Blue Gray** (#e6eaf2): 侧边栏、顶部栏、页签区和信息块边界。
+- **Ink Text** (`--el-text-color-primary`: `#172033`): 主要文本和页面对象名（在 `#ffffff` 上达到 `16.27:1`）。
+- **Regular Text** (`--el-text-color-regular`: `#3f4b5e`): 表格、表单和业务正文默认文字（在 `#ffffff`、`#f5f7fb` 上分别达到 `8.83:1`、`8.23:1`）。
+- **Secondary Text** (`--el-text-color-secondary`: `#525f73`): 次要说明、描述信息和辅助标签（在 `#ffffff`、`#f5f7fb`、`#f4f4f5` 上分别达到 `6.48:1`、`6.04:1`、`5.89:1`）。
+- **Secondary Slate / Placeholder** (`--el-text-color-placeholder`: `#596579`): 输入框占位文本和低层级辅助提示（在 `#ffffff`、`#f5f7fb` 上分别达到 `5.90:1`、`5.50:1`）。
+- **Control Border** (`--el-border-color`: `#7c8799`): 输入框、下拉框、复选框、按钮等交互控件边框，满足 WCAG 2.2 SC 1.4.11 非文本边界至少 `3:1` 对比度要求（在 `#ffffff`、`#f5f7fb` 上分别达到 `3.63:1`、`3.39:1`）。
+- **Light Border** (`--el-border-color-light`: `#cfd7e3`): 组件内部次级分隔线与轻量化容器边框。
+- **Divider Blue Gray** (`#e6eaf2`): 侧边栏、顶部栏、页签区和信息块等非交互结构分隔线，与交互控件边框分离以保持克制的视觉层次。
 - **Hover Wash** (#edf1f7): 低强度 hover 和轻量按钮反馈。
 
 ### 使用规则
 
-蓝色只用于动作、选中和关键状态；普通容器、标题区和说明块不得为了强调而铺蓝色。
+蓝色只用于动作、选中、焦点指示器（`--el-color-primary` 在 `#ffffff` 上达到 `5.12:1`）和关键状态；普通容器、标题区和说明块不得为了强调而铺蓝色。
+
+交互控件边框统一使用 `--el-border-color`（`#7c8799`）确保可辨识边界，布局壳层与装饰性分割线保留 `--el-border-color-light`（`#cfd7e3`）或 `#e6eaf2`，避免页面视觉过重。
 
 内容区默认使用 `#f5f7fb` 背景和 `#ffffff` 表面；不要用渐变、玻璃拟态或大面积深色制造层次。
 
