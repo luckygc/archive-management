@@ -1,9 +1,12 @@
 package github.luckygc.am.module.archive.metadata;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.Test;
 
+import github.luckygc.am.common.exception.BadRequestException;
 import github.luckygc.am.module.archive.ArchiveLevel;
 import github.luckygc.am.module.archive.metadata.service.ArchiveMetadataTypes.ArchiveCategoryDto;
 
@@ -70,5 +73,42 @@ class ArchiveDynamicTableNamesTests {
         assertThat(first).startsWith("am_archive_item_data_a_b_");
         assertThat(second).startsWith("am_archive_item_data_a_b_");
         assertThat(first).isNotEqualTo(second);
+    }
+
+    @Test
+    void shouldAcceptManagedLineTableNames() {
+        String derived =
+                ArchiveDynamicTableNames.stableIdentifier(
+                        ArchiveDynamicTableNames.ITEM_LINE_TABLE_PREFIX, "contract_party");
+
+        assertThatCode(() -> ArchiveDynamicTableNames.validateLineTableName(derived))
+                .doesNotThrowAnyException();
+        assertThatCode(
+                        () ->
+                                ArchiveDynamicTableNames.validateLineTableName(
+                                        "am_archive_item_line_contract_party"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldRejectUnmanagedOrInvalidLineTableNames() {
+        for (String invalid :
+                new String[] {
+                    null,
+                    "",
+                    "   ",
+                    "am_user",
+                    "unbuilt_table",
+                    "am_archive_item_line_",
+                    "am_archive_item_line_table",
+                    "am_archive_item_line_field",
+                    "am_archive_item_line_bad-name",
+                    "am_archive_item_line_" + "a".repeat(43)
+                }) {
+            assertThatThrownBy(() -> ArchiveDynamicTableNames.validateLineTableName(invalid))
+                    .as("lineTableName=%s", invalid)
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessageContaining("动态明细表名非法");
+        }
     }
 }
