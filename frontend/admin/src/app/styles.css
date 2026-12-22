@@ -1,10 +1,18 @@
 :root {
     --el-color-primary: #1f5eff;
+    --el-color-info: #4f5b6e;
+    --el-color-success: #1f7a3e;
+    --el-color-warning: #9a5b00;
+    --el-color-danger: #c92a2a;
+    --el-color-error: #c92a2a;
     --el-border-radius-base: 6px;
-    --el-border-color: #e6eaf2;
+    --el-border-color: #7c8799;
+    --el-border-color-light: #cfd7e3;
     --el-fill-color-light: #f5f7fb;
     --el-text-color-primary: #172033;
-    --el-text-color-regular: #596579;
+    --el-text-color-regular: #3f4b5e;
+    --el-text-color-secondary: #525f73;
+    --el-text-color-placeholder: #596579;
     color: #172033;
     background: #f5f7fb;
     font-family:
