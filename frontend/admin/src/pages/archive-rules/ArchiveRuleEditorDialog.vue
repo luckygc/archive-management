@@ -289,7 +289,10 @@ async function copyFieldCode(fieldCode: string) {
                     </div>
                     <div v-for="(action, index) in editor.actions" :key="index" class="action-row">
                         <span class="action-index">{{ index + 1 }}</span>
-                        <el-select v-model="action.actionType" style="width: 150px"
+                        <el-select
+                            v-model="action.actionType"
+                            :aria-label="`动作 ${index + 1} 类型`"
+                            style="width: 150px"
                             ><el-option
                                 v-for="value in availableActions"
                                 :key="value"
@@ -301,6 +304,7 @@ async function copyFieldCode(fieldCode: string) {
                                 v-model="action.field"
                                 filterable
                                 placeholder="可写字段"
+                                :aria-label="`可写字段（动作 ${index + 1}）`"
                                 class="action-grow"
                                 ><el-option
                                     v-for="field in writableFields"
@@ -311,6 +315,7 @@ async function copyFieldCode(fieldCode: string) {
                             <el-input
                                 v-model="action.value"
                                 placeholder='JSON 值，如 2026 或 "DRAFT"'
+                                :aria-label="`JSON 值（动作 ${index + 1}）`"
                                 class="action-grow"
                             />
                         </template>
@@ -318,6 +323,7 @@ async function copyFieldCode(fieldCode: string) {
                             v-else
                             v-model="action.message"
                             placeholder="用户可见消息"
+                            :aria-label="`用户可见消息（动作 ${index + 1}）`"
                             class="action-grow"
                         />
                         <el-button link type="danger" @click="editor.actions.splice(index, 1)"

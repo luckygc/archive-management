@@ -71,7 +71,11 @@ defineExpose({ show });
             </el-form-item>
             <el-row v-for="(item, index) in items" :key="index" :gutter="12">
                 <el-col :span="15">
-                    <el-select v-model="item.categoryId">
+                    <el-select
+                        v-model="item.categoryId"
+                        placeholder="选择分类"
+                        :aria-label="`第 ${index + 1} 项分类`"
+                    >
                         <el-option
                             v-for="category in categoryOptions"
                             :key="category.id"
@@ -80,7 +84,13 @@ defineExpose({ show });
                         />
                     </el-select>
                 </el-col>
-                <el-col :span="6"><el-input-number v-model="item.sortOrder" :min="0" /></el-col>
+                <el-col :span="6">
+                    <el-input-number
+                        v-model="item.sortOrder"
+                        :min="0"
+                        :aria-label="`第 ${index + 1} 项排序`"
+                    />
+                </el-col>
                 <el-col :span="3"
                     ><el-button type="danger" plain @click="items.splice(index, 1)"
                         >删除</el-button
