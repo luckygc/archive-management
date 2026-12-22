@@ -8,7 +8,7 @@ import {
     useTable,
 } from "@tanstack/vue-table";
 import type { ColumnDef, ExpandedState, SortingState } from "@tanstack/vue-table";
-import { computed, ref, watch } from "vue";
+import { computed, getCurrentInstance, ref, watch } from "vue";
 import type { CSSProperties } from "vue";
 
 import type { AmDataTableColumn, AmDataTableSortMode } from "./types";
@@ -46,6 +46,8 @@ const props = withDefaults(
         defaultExpandAll?: boolean;
         highlightCurrentRow?: boolean;
         currentRowKey?: string | number;
+        ariaLabel?: string;
+        ariaLabelledby?: string;
     }>(),
     {
         sortMode: "client",
@@ -65,6 +67,7 @@ const emit = defineEmits<{
     currentChange: [row: TData];
 }>();
 
+const instance = getCurrentInstance();
 const internalSorting = ref<SortingState>(cloneSorting(props.sorting));
 const expanded = ref<ExpandedState>(props.defaultExpandAll ? true : {});
 const internalCurrentRowKey = ref<string | number | undefined>(props.currentRowKey);
@@ -141,6 +144,9 @@ const rows = computed(() => table.getRowModel().rows);
 const containerStyle = computed<CSSProperties>(() => ({
     maxHeight: lengthValue(props.maxHeight),
 }));
+const viewportAriaLabel = computed(() =>
+    props.ariaLabelledby ? undefined : props.ariaLabel || "数据表格",
+);
 
 function readChildren(row: TData): TData[] | undefined {
     if (!props.childrenKey) return undefined;
@@ -207,6 +213,48 @@ function sortTitle(columnId: string): string {
     return `点击${nextText}；按住 Shift、Ctrl 或 Command 点击可追加多列排序`;
 }
 
+const INTERACTIVE_DESCENDANT_SELECTOR =
+    "button, a, input, select, textarea, [contenteditable='true'], [role='button'], [role='link']";
+
+function headerAriaSort(columnId: string): "ascending" | "descending" | "none" | undefined {
+    const column = table.getColumn(columnId);
+    if (!column?.getCanSort()) return undefined;
+    const sorted = column.getIsSorted();
+    if (sorted === "asc") return "ascending";
+    if (sorted === "desc") return "descending";
+    return "none";
+}
+
+function isRowSelectable(): boolean {
+    if (props.highlightCurrentRow) return true;
+    const vnodeProps = instance?.vnode.props;
+    if (!vnodeProps) return false;
+    return Boolean(
+        vnodeProps.onRowClick ||
+            vnodeProps["onRow-click"] ||
+            vnodeProps.onCurrentChange ||
+            vnodeProps["onCurrent-change"],
+    );
+}
+
+function isFromInteractiveDescendant(event: KeyboardEvent): boolean {
+    const target = event.target;
+    const currentTarget = event.currentTarget;
+    if (!(target instanceof Element) || target === currentTarget) return false;
+    const interactive = target.closest(INTERACTIVE_DESCENDANT_SELECTOR);
+    return interactive !== null && interactive !== currentTarget;
+}
+
+function handleRowKeydown(event: KeyboardEvent, row: TData, rowId: string): void {
+    if (!isRowSelectable()) return;
+    if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
+    if (isFromInteractiveDescendant(event)) return;
+    if (event.key === " " || event.key === "Spacebar") {
+        event.preventDefault();
+    }
+    selectRow(row, rowId);
+}
+
 function selectRow(row: TData, rowId: string): void {
     internalCurrentRowKey.value = rowId;
     emit("rowClick", row);
@@ -224,7 +272,14 @@ function isCurrentRow(rowId: string): boolean {
         :class="[`am-data-table--${props.size}`, { 'am-data-table--bordered': props.bordered }]"
         :aria-busy="props.loading"
     >
-        <div class="am-data-table__viewport" :style="containerStyle">
+        <div
+            class="am-data-table__viewport"
+            role="region"
+            tabindex="0"
+            :aria-label="viewportAriaLabel"
+            :aria-labelledby="props.ariaLabelledby"
+            :style="containerStyle"
+        >
             <table>
                 <thead>
                     <tr v-for="headerGroup in table.getHeaderGroups()" :key="headerGroup.id">
@@ -234,13 +289,7 @@ function isCurrentRow(rowId: string): boolean {
                             scope="col"
                             :class="headerClass(header.column.id)"
                             :style="columnStyle(header.column.id)"
-                            :aria-sort="
-                                header.column.getIsSorted() === 'asc'
-                                    ? 'ascending'
-                                    : header.column.getIsSorted() === 'desc'
-                                      ? 'descending'
-                                      : 'none'
-                            "
+                            :aria-sort="headerAriaSort(header.column.id)"
                         >
                             <button
                                 v-if="header.column.getCanSort()"
@@ -277,15 +326,23 @@ function isCurrentRow(rowId: string): boolean {
                             class="am-data-table__empty"
                             :colspan="Math.max(props.columns.length, 1)"
                         >
-                            {{ props.loading ? props.loadingText : props.emptyText }}
+                            <span role="status" aria-live="polite" aria-atomic="true">
+                                {{ props.loading ? props.loadingText : props.emptyText }}
+                            </span>
                         </td>
                     </tr>
                     <tr
                         v-for="row in rows"
                         v-else
                         :key="row.id"
-                        :class="{ 'am-data-table__row--current': isCurrentRow(row.id) }"
+                        :tabindex="isRowSelectable() ? 0 : undefined"
+                        :aria-current="isCurrentRow(row.id) ? 'true' : undefined"
+                        :class="{
+                            'am-data-table__row--selectable': isRowSelectable(),
+                            'am-data-table__row--current': isCurrentRow(row.id),
+                        }"
                         @click="selectRow(row.original, row.id)"
+                        @keydown="handleRowKeydown($event, row.original, row.id)"
                     >
                         <td
                             v-for="(cell, cellIndex) in row.getAllCells()"
@@ -306,6 +363,7 @@ function isCurrentRow(rowId: string): boolean {
                                 <button
                                     class="am-data-table__expand"
                                     type="button"
+                                    :aria-expanded="row.getIsExpanded()"
                                     :aria-label="`${row.getIsExpanded() ? '收起' : '展开'}${String(cell.getValue() ?? '当前行')}`"
                                     @click.stop="row.toggleExpanded()"
                                 >
@@ -332,212 +390,18 @@ function isCurrentRow(rowId: string): boolean {
                 </tbody>
             </table>
         </div>
-        <div v-if="props.loading && rows.length > 0" class="am-data-table__loading" role="status">
-            <span class="am-data-table__spinner" aria-hidden="true" />{{ props.loadingText }}
+        <div
+            class="am-data-table__live"
+            :class="{ 'am-data-table__loading': props.loading && rows.length > 0 }"
+            :role="rows.length > 0 ? 'status' : undefined"
+            :aria-live="rows.length > 0 ? 'polite' : undefined"
+            aria-atomic="true"
+        >
+            <template v-if="props.loading && rows.length > 0">
+                <span class="am-data-table__spinner" aria-hidden="true" />{{ props.loadingText }}
+            </template>
         </div>
     </div>
 </template>
 
-<style scoped>
-.am-data-table {
-    position: relative;
-    min-width: 0;
-    max-width: 100%;
-    color: var(--el-text-color-primary);
-    font-size: 14px;
-}
-
-.am-data-table__viewport {
-    max-width: 100%;
-    overflow: auto;
-    border-top: 1px solid var(--el-border-color);
-    border-bottom: 1px solid var(--el-border-color);
-    border-radius: var(--el-border-radius-base);
-    background: #ffffff;
-}
-
-table {
-    width: max-content;
-    min-width: 100%;
-    border-spacing: 0;
-    border-collapse: separate;
-    text-align: left;
-}
-
-th,
-td {
-    padding: 11px 12px;
-    border-bottom: 1px solid var(--el-border-color);
-    background: #ffffff;
-    line-height: 1.45;
-    vertical-align: middle;
-}
-
-th {
-    position: sticky;
-    z-index: 2;
-    top: 0;
-    color: var(--el-text-color-regular);
-    background: var(--el-fill-color-light);
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-tbody tr:last-child td {
-    border-bottom: 0;
-}
-
-tbody tr:hover td,
-.am-data-table__row--current td {
-    background: var(--el-color-primary-light-9, #ecf5ff);
-}
-
-.am-data-table--small th,
-.am-data-table--small td {
-    padding: 7px 10px;
-}
-
-.am-data-table--large th,
-.am-data-table--large td {
-    padding: 15px 14px;
-}
-
-.am-data-table--bordered th,
-.am-data-table--bordered td {
-    border-right: 1px solid var(--el-border-color);
-}
-
-.am-data-table--bordered th:first-child,
-.am-data-table--bordered td:first-child {
-    border-left: 1px solid var(--el-border-color);
-}
-
-.am-data-table__sort {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    width: 100%;
-    min-height: 24px;
-    padding: 0;
-    border: 0;
-    color: inherit;
-    background: transparent;
-    font: inherit;
-    text-align: inherit;
-    cursor: pointer;
-}
-
-.am-data-table__sort:hover,
-.am-data-table__sort:focus-visible {
-    color: var(--el-color-primary);
-}
-
-.am-data-table__sort:focus-visible,
-.am-data-table__expand:focus-visible {
-    border-radius: var(--el-border-radius-base);
-    outline: 2px solid var(--el-color-primary);
-    outline-offset: 2px;
-}
-
-.am-data-table__sort-direction {
-    color: var(--el-color-primary);
-    font-size: 16px;
-}
-
-.am-data-table__sort-index {
-    display: inline-grid;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 4px;
-    place-items: center;
-    border-radius: 50%;
-    color: #ffffff;
-    background: var(--el-color-primary);
-    font-size: 11px;
-    line-height: 18px;
-}
-
-.am-data-table__cell--ellipsis {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.am-data-table__cell--fixed-left,
-.am-data-table__cell--fixed-right {
-    position: sticky;
-    z-index: 1;
-}
-
-th.am-data-table__cell--fixed-left,
-th.am-data-table__cell--fixed-right {
-    z-index: 3;
-}
-
-.am-data-table__cell--fixed-left {
-    box-shadow: 6px 0 8px -8px rgb(23 32 51 / 45%);
-}
-
-.am-data-table__cell--fixed-right {
-    box-shadow: -6px 0 8px -8px rgb(23 32 51 / 45%);
-}
-
-.am-data-table__empty {
-    height: 88px;
-    color: var(--el-text-color-regular);
-    text-align: center;
-}
-
-.am-data-table__loading {
-    position: absolute;
-    z-index: 5;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    color: var(--el-color-primary);
-    background: rgb(255 255 255 / 78%);
-}
-
-.am-data-table__spinner {
-    width: 18px;
-    height: 18px;
-    border: 2px solid var(--el-color-primary-light-7, #a0cfff);
-    border-top-color: var(--el-color-primary);
-    border-radius: 50%;
-    animation: am-data-table-spin 0.8s linear infinite;
-}
-
-.am-data-table__tree-cell {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.am-data-table__expand {
-    display: inline-grid;
-    flex: 0 0 22px;
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    place-items: center;
-    border: 1px solid var(--el-border-color);
-    border-radius: var(--el-border-radius-base);
-    color: var(--el-text-color-regular);
-    background: #ffffff;
-    cursor: pointer;
-}
-
-@keyframes am-data-table-spin {
-    to {
-        transform: rotate(360deg);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .am-data-table__spinner {
-        animation: none;
-    }
-}
-</style>
+<style scoped src="./AmDataTable.css"></style>
