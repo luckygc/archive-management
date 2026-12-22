@@ -17,6 +17,7 @@ import github.luckygc.am.module.approval.service.ApprovalWorkflowTypes.ApprovalW
 public class ApprovalBpmnXmlGenerator {
 
     public String generate(String processKey, String processName, ApprovalWorkflowGraph graph) {
+        requireNoExpressionDelimiter(processName, "processName");
         Map<String, ApprovalFlowEdge> defaultFlows =
                 graph.edges().stream()
                         .filter(ApprovalFlowEdge::defaultFlow)
@@ -48,6 +49,7 @@ public class ApprovalBpmnXmlGenerator {
 
     private void appendNode(
             StringBuilder xml, ApprovalFlowNode node, ApprovalFlowEdge defaultFlow) {
+        requireNoExpressionDelimiter(node.nodeName(), "nodeName");
         switch (node.nodeType()) {
             case START ->
                     xml.append("<startEvent id=\"")
@@ -120,6 +122,12 @@ public class ApprovalBpmnXmlGenerator {
         return Base64.getUrlEncoder()
                 .withoutPadding()
                 .encodeToString(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void requireNoExpressionDelimiter(String value, String field) {
+        if (value == null || value.contains("${") || value.contains("#{")) {
+            throw new IllegalArgumentException(field + " 不能包含表达式定界符 ${ 或 #{");
+        }
     }
 
     private String escape(String value) {

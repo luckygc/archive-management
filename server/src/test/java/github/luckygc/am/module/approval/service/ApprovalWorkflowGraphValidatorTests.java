@@ -113,6 +113,28 @@ class ApprovalWorkflowGraphValidatorTests {
                 .isInstanceOf(BadRequestException.class);
     }
 
+    @Test
+    @DisplayName("包含 JUEL 表达式定界符的节点名称在草稿和发布校验时均被拒绝")
+    void nodeNameWithJuelDelimitersShouldBeRejected() {
+        for (String maliciousName :
+                List.of("审核 ${applicationContext}", "审核 #{environment}", "嵌套 $${bean}")) {
+            ApprovalWorkflowGraph graph =
+                    new ApprovalWorkflowGraph(
+                            List.of(
+                                    simpleNode("start", "开始", ApprovalNodeType.START),
+                                    approvalNode("review", maliciousName),
+                                    simpleNode("end", "结束", ApprovalNodeType.END)),
+                            List.of(
+                                    edge("flow_start_review", "start", "review"),
+                                    edge("flow_review_end", "review", "end")));
+
+            assertThatThrownBy(() -> validator.validateDraft(graph))
+                    .isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> validator.validateForPublishing(graph))
+                    .isInstanceOf(BadRequestException.class);
+        }
+    }
+
     private ApprovalWorkflowGraph branchGraph() {
         return new ApprovalWorkflowGraph(
                 List.of(
