@@ -6,9 +6,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
@@ -18,6 +22,7 @@ import org.springframework.stereotype.Service;
 
 import github.luckygc.am.common.exception.BadRequestException;
 import github.luckygc.am.module.archive.ArchiveLevel;
+import github.luckygc.am.module.archive.mapper.ArchiveItemLineRowRequests.ArchiveItemLineRowBatchProjectionRequest;
 import github.luckygc.am.module.archive.mapper.ArchiveItemLineRowRequests.ArchiveItemLineRowProjectionRequest;
 import github.luckygc.am.module.archive.mapper.ArchiveMapper;
 import github.luckygc.am.module.archive.metadata.ArchiveDynamicTableNames;
@@ -77,6 +82,59 @@ public class ArchiveItemSearchProjectionSynchronizer {
         refreshProjection(recordId, category, archiveLevel);
     }
 
+    void synchronizeBatch(Long categoryId, List<Long> itemIds) {
+        if (itemIds.isEmpty()) {
+            return;
+        }
+        ArchiveCategoryDto category = archiveCategoryService.getCategory(categoryId);
+        ArchiveLevel archiveLevel = ArchiveLevel.ITEM;
+        String mainTableName = ArchiveDynamicTableNames.tableName(category, archiveLevel);
+        validateIdentifier(mainTableName, "动态主表名非法");
+
+        List<ArchiveFieldDto> fields =
+                archiveMetadataService.listEnabledFields(category.id(), archiveLevel);
+        List<LineTableContext> lineTables = loadLineTableContexts(category.id());
+
+        Set<String> tableNames = new LinkedHashSet<>();
+        tableNames.add(mainTableName);
+        for (LineTableContext lineTable : lineTables) {
+            tableNames.add(lineTable.tableName());
+        }
+        Map<String, Set<String>> columnsByTable = loadColumnsByTable(List.copyOf(tableNames));
+        if (!columnsByTable.containsKey(mainTableName)) {
+            for (Long itemId : itemIds) {
+                removeProjection(itemId);
+            }
+            return;
+        }
+
+        Map<Long, Map<String, @Nullable Object>> dynamicRecordsById = new HashMap<>();
+        for (Map<String, @Nullable Object> dynamicRecord :
+                archiveMapper.loadDynamicRecords(mainTableName, itemIds)) {
+            dynamicRecordsById.put(number(dynamicRecord, "id").longValue(), dynamicRecord);
+        }
+
+        List<Long> presentItemIds =
+                itemIds.stream().filter(dynamicRecordsById::containsKey).toList();
+        Map<Long, List<String>> lineTextsByItemId =
+                presentItemIds.isEmpty()
+                        ? Map.of()
+                        : loadBatchLineTexts(lineTables, columnsByTable, presentItemIds);
+
+        for (Long itemId : itemIds) {
+            Map<String, @Nullable Object> dynamicRecord = dynamicRecordsById.get(itemId);
+            if (dynamicRecord == null) {
+                removeProjection(itemId);
+                continue;
+            }
+            writeProjection(
+                    itemId,
+                    fields,
+                    dynamicFieldsByCode(dynamicRecord, fields),
+                    lineTextsByItemId.getOrDefault(itemId, List.of()));
+        }
+    }
+
     private void refreshProjection(
             Long recordId, ArchiveCategoryDto category, ArchiveLevel archiveLevel) {
         String tableName = ArchiveDynamicTableNames.tableName(category, archiveLevel);
@@ -96,9 +154,17 @@ public class ArchiveItemSearchProjectionSynchronizer {
             ArchiveCategoryDto category,
             List<ArchiveFieldDto> fields,
             Map<String, @Nullable Object> dynamicFields) {
+        writeProjection(recordId, fields, dynamicFields, itemLineTexts(recordId, category.id()));
+    }
+
+    private void writeProjection(
+            Long recordId,
+            List<ArchiveFieldDto> fields,
+            Map<String, @Nullable Object> dynamicFields,
+            List<String> lineTexts) {
         StringBuilder searchText = new StringBuilder();
         appendFieldText(searchText, fields, dynamicFields);
-        for (String lineText : itemLineTexts(recordId, category.id())) {
+        for (String lineText : lineTexts) {
             if (StringUtils.isBlank(lineText)) {
                 continue;
             }
@@ -160,30 +226,100 @@ public class ArchiveItemSearchProjectionSynchronizer {
                             new ArchiveItemLineRowProjectionRequest(
                                     tableName, itemId, selectColumns));
             for (Map<String, @Nullable Object> row : rows) {
-                StringBuilder lineText = new StringBuilder();
-                for (Map<String, @Nullable Object> field : fields) {
-                    String columnName = string(field, "columnName");
-                    if (StringUtils.isBlank(columnName)) {
-                        continue;
-                    }
-                    Object value = value(row, columnName);
-                    if (value == null || StringUtils.isBlank(value.toString())) {
-                        continue;
-                    }
-                    if (!lineText.isEmpty()) {
-                        lineText.append(' ');
-                    }
-                    if (StringUtils.isNotBlank(string(field, "fieldName"))) {
-                        lineText.append(string(field, "fieldName")).append(' ');
-                    }
-                    lineText.append(value);
-                }
+                String lineText = formatLineRow(row, fields);
                 if (!lineText.isEmpty()) {
-                    lines.add(lineText.toString());
+                    lines.add(lineText);
                 }
             }
         }
         return lines;
+    }
+
+    private List<LineTableContext> loadLineTableContexts(Long categoryId) {
+        List<LineTableContext> contexts = new ArrayList<>();
+        for (Map<String, @Nullable Object> lineTable :
+                archiveMapper.listItemLineTables(categoryId)) {
+            String tableName = string(lineTable, "physicalTableName");
+            validateIdentifier(tableName, "动态明细表名非法");
+            List<Map<String, @Nullable Object>> fields =
+                    archiveMapper.listItemLineFields(number(lineTable, "id").longValue());
+            List<String> selectColumns = new ArrayList<>();
+            for (Map<String, @Nullable Object> field : fields) {
+                String columnName = string(field, "columnName");
+                validateIdentifier(columnName, "字段列名非法");
+                selectColumns.add(columnName);
+            }
+            contexts.add(new LineTableContext(tableName, fields, selectColumns));
+        }
+        return contexts;
+    }
+
+    private Map<String, Set<String>> loadColumnsByTable(List<String> tableNames) {
+        Map<String, Set<String>> columnsByTable = new HashMap<>();
+        for (Map<String, @Nullable Object> row : archiveMapper.listTableColumns(tableNames)) {
+            String tableName = string(row, "tableName");
+            String columnName = string(row, "columnName");
+            if (StringUtils.isNotBlank(tableName) && StringUtils.isNotBlank(columnName)) {
+                columnsByTable
+                        .computeIfAbsent(tableName, ignored -> new HashSet<>())
+                        .add(columnName);
+            }
+        }
+        return columnsByTable;
+    }
+
+    private Map<Long, List<String>> loadBatchLineTexts(
+            List<LineTableContext> lineTables,
+            Map<String, Set<String>> columnsByTable,
+            List<Long> itemIds) {
+        Map<Long, List<String>> lineTextsByItemId = new HashMap<>();
+        for (LineTableContext lineTable : lineTables) {
+            if (lineTable.selectColumns().isEmpty()) {
+                continue;
+            }
+            Set<String> existingColumns = columnsByTable.get(lineTable.tableName());
+            if (existingColumns == null
+                    || !existingColumns.containsAll(lineTable.selectColumns())) {
+                continue;
+            }
+            List<Map<String, @Nullable Object>> rows =
+                    archiveMapper.listItemLineRowsForProjectionBatch(
+                            new ArchiveItemLineRowBatchProjectionRequest(
+                                    lineTable.tableName(), itemIds, lineTable.selectColumns()));
+            for (Map<String, @Nullable Object> row : rows) {
+                String lineText = formatLineRow(row, lineTable.fields());
+                if (!lineText.isEmpty()) {
+                    Long itemId = number(row, "itemId").longValue();
+                    lineTextsByItemId
+                            .computeIfAbsent(itemId, ignored -> new ArrayList<>())
+                            .add(lineText);
+                }
+            }
+        }
+        return lineTextsByItemId;
+    }
+
+    private String formatLineRow(
+            Map<String, @Nullable Object> row, List<Map<String, @Nullable Object>> fields) {
+        StringBuilder lineText = new StringBuilder();
+        for (Map<String, @Nullable Object> field : fields) {
+            String columnName = string(field, "columnName");
+            if (StringUtils.isBlank(columnName)) {
+                continue;
+            }
+            Object value = value(row, columnName);
+            if (value == null || StringUtils.isBlank(value.toString())) {
+                continue;
+            }
+            if (!lineText.isEmpty()) {
+                lineText.append(' ');
+            }
+            if (StringUtils.isNotBlank(string(field, "fieldName"))) {
+                lineText.append(string(field, "fieldName")).append(' ');
+            }
+            lineText.append(value);
+        }
+        return lineText.toString();
     }
 
     private void removeProjection(Long recordId) {
@@ -278,4 +414,9 @@ public class ArchiveItemSearchProjectionSynchronizer {
             throw new BadRequestException(message);
         }
     }
+
+    private record LineTableContext(
+            String tableName,
+            List<Map<String, @Nullable Object>> fields,
+            List<String> selectColumns) {}
 }

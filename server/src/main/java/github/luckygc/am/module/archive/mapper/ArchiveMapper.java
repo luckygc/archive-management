@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.jspecify.annotations.Nullable;
 
+import github.luckygc.am.module.archive.mapper.ArchiveItemLineRowRequests.ArchiveItemLineRowBatchProjectionRequest;
 import github.luckygc.am.module.archive.mapper.ArchiveItemLineRowRequests.ArchiveItemLineRowDeleteRequest;
 import github.luckygc.am.module.archive.mapper.ArchiveItemLineRowRequests.ArchiveItemLineRowInsertRequest;
 import github.luckygc.am.module.archive.mapper.ArchiveItemLineRowRequests.ArchiveItemLineRowLookupRequest;
@@ -24,6 +25,8 @@ public interface ArchiveMapper {
     int tableExists(@Param("tableName") String tableName);
 
     int columnExists(@Param("tableName") String tableName, @Param("columnName") String columnName);
+
+    List<Map<String, Object>> listTableColumns(@Param("tableNames") List<String> tableNames);
 
     int indexExists(@Param("indexName") String indexName);
 
@@ -117,6 +120,9 @@ public interface ArchiveMapper {
 
     Map<String, Object> loadDynamicRecord(
             @Param("tableName") String tableName, @Param("id") Long id);
+
+    List<Map<String, Object>> loadDynamicRecords(
+            @Param("tableName") String tableName, @Param("ids") List<Long> ids);
 
     Map<String, Object> getArchiveItem(@Param("id") Long id);
 
@@ -263,6 +269,9 @@ public interface ArchiveMapper {
 
     List<Map<String, Object>> listItemLineRowsForProjection(
             @Param("request") ArchiveItemLineRowProjectionRequest request);
+
+    List<Map<String, Object>> listItemLineRowsForProjectionBatch(
+            @Param("request") ArchiveItemLineRowBatchProjectionRequest request);
 
     Map<String, Object> getItemLineRow(@Param("request") ArchiveItemLineRowLookupRequest request);
 

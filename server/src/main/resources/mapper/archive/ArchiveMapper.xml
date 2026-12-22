@@ -30,6 +30,17 @@
           and column_name = #{columnName}
     </select>
 
+    <select id="listTableColumns" resultType="map">
+        select table_name,
+               column_name
+        from information_schema.columns
+        where table_schema = current_schema()
+          and table_name in
+          <foreach collection="tableNames" item="tableName" open="(" separator="," close=")">
+              #{tableName}
+          </foreach>
+    </select>
+
     <select id="indexExists" resultType="int">
         select count(*)
         from pg_indexes
@@ -539,6 +550,16 @@
         select *
         from ${tableName}
         where id = #{id} and deleted_flag = false
+    </select>
+
+    <select id="loadDynamicRecords" resultType="map">
+        select *
+        from ${tableName}
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+          and deleted_flag = false
     </select>
 
     <select id="getArchiveItem" resultType="map">
@@ -1159,6 +1180,22 @@
         where item_id = #{request.itemId}
           and deleted_flag = false
         order by line_order, id
+    </select>
+
+    <select id="listItemLineRowsForProjectionBatch" resultType="map">
+        select id,
+               item_id,
+               line_order
+        <foreach collection="request.selectColumns" item="columnName">
+               , ${columnName}
+        </foreach>
+        from ${request.tableName}
+        where item_id in
+        <foreach collection="request.itemIds" item="itemId" open="(" separator="," close=")">
+            #{itemId}
+        </foreach>
+          and deleted_flag = false
+        order by item_id, line_order, id
     </select>
 
     <select id="insertItemLineRow" resultType="long" affectData="true" flushCache="true">
