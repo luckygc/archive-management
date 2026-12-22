@@ -165,6 +165,28 @@ class AuthorizationPermissionServiceTests {
         }
     }
 
+    @Test
+    @DisplayName("hasSuperAdminRole 按目标用户持久化角色判断，不受当前访问令牌 scope 影响")
+    void hasSuperAdminRoleShouldIgnoreActiveAccessTokenGrant() {
+        when(userRoleRelationRepository.findByUserId(7L)).thenReturn(List.of(userRole(7L, 1L)));
+        AuthorizationRole role = enabledRole(1L);
+        role.setRoleName(AuthorizationPermissionService.SUPER_ADMIN_ROLE_NAME);
+        when(roleRepository.findById(1L)).thenReturn(Optional.of(role));
+        AccessTokenGrantHolder.set(
+                new AccessTokenGrant(
+                        1L,
+                        AccessTokenSubjectType.USER,
+                        7L,
+                        7L,
+                        Set.of("authentication:user:manage")));
+        try {
+            assertThat(permissionService.isSuperAdmin(7L)).isFalse();
+            assertThat(permissionService.hasSuperAdminRole(7L)).isTrue();
+        } finally {
+            AccessTokenGrantHolder.clear();
+        }
+    }
+
     private static AuthorizationPermission permissionEntity(Long id, String permissionCode) {
         AuthorizationPermission permission = new AuthorizationPermission();
         permission.setId(id);

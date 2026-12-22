@@ -19,7 +19,9 @@ import jakarta.data.page.PageRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 
 import github.luckygc.am.common.exception.BadRequestException;
 import github.luckygc.am.module.authentication.AuthenticationUser;
@@ -611,7 +613,241 @@ class AuthenticationUserManagementServiceTests {
                 .hasMessageContaining("权限不足");
     }
 
+    // ── 超级管理员权限边界 ──
+
+    @Test
+    @DisplayName("非超级管理员不能给用户分配超级管理员角色")
+    void saveUserRolesShouldRejectAssigningSuperAdminByNonSuperAdmin() {
+        AuthenticationUser user = userEntity(10L, "zhangsan");
+        AuthorizationRole superAdminRole =
+                enabledRole(99L, AuthorizationPermissionService.SUPER_ADMIN_ROLE_NAME);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
+        when(userRoleRelationRepository.findByUserId(10L)).thenReturn(List.of());
+        when(roleRepository.findById(99L)).thenReturn(Optional.of(superAdminRole));
+        when(permissionService.isSuperAdmin(OPERATOR_ID)).thenReturn(false);
+        when(permissionService.listUserPermissionCodes(OPERATOR_ID))
+                .thenReturn(List.of("authentication:user:manage"));
+
+        assertThatThrownBy(
+                        () ->
+                                userService.saveUserRoles(
+                                        10L, new SaveUserRolesRequest(List.of(99L)), OPERATOR_ID))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex ->
+                                assertThat(((ResponseStatusException) ex).getStatusCode())
+                                        .isEqualTo(HttpStatus.FORBIDDEN));
+
+        verify(userRoleRelationRepository, never()).deleteByUserId(any());
+        verify(userRoleRelationRepository, never()).insert(any());
+    }
+
+    @Test
+    @DisplayName("非超级管理员不能移除用户的超级管理员角色")
+    void saveUserRolesShouldRejectRemovingSuperAdminByNonSuperAdmin() {
+        AuthenticationUser user = userEntity(10L, "superadmin");
+        AuthorizationRole superAdminRole =
+                enabledRole(99L, AuthorizationPermissionService.SUPER_ADMIN_ROLE_NAME);
+        AuthorizationUserRoleRelation relation = userRoleRelation(10L, 99L);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
+        when(userRoleRelationRepository.findByUserId(10L)).thenReturn(List.of(relation));
+        when(roleRepository.findByIdIn(List.of(99L))).thenReturn(List.of(superAdminRole));
+        when(permissionService.isSuperAdmin(OPERATOR_ID)).thenReturn(false);
+        when(permissionService.listUserPermissionCodes(OPERATOR_ID))
+                .thenReturn(List.of("authentication:user:manage"));
+
+        assertThatThrownBy(
+                        () ->
+                                userService.saveUserRoles(
+                                        10L, new SaveUserRolesRequest(List.of()), OPERATOR_ID))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex ->
+                                assertThat(((ResponseStatusException) ex).getStatusCode())
+                                        .isEqualTo(HttpStatus.FORBIDDEN));
+
+        verify(userRoleRelationRepository, never()).deleteByUserId(any());
+    }
+
+    @Test
+    @DisplayName("非超级管理员不能委派包含自身未持有权限的角色")
+    void saveUserRolesShouldRejectDelegatingUnheldPermissions() {
+        AuthenticationUser user = userEntity(10L, "zhangsan");
+        AuthorizationRole privilegedRole = enabledRole(2L, "档案管理员");
+        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
+        when(userRoleRelationRepository.findByUserId(10L)).thenReturn(List.of());
+        when(roleRepository.findById(2L)).thenReturn(Optional.of(privilegedRole));
+        when(permissionService.isSuperAdmin(OPERATOR_ID)).thenReturn(false);
+        when(permissionService.listUserPermissionCodes(OPERATOR_ID))
+                .thenReturn(List.of("authentication:user:manage"));
+        when(permissionService.listRolePermissionCodes(2L))
+                .thenReturn(List.of("archive:item:delete"));
+
+        assertThatThrownBy(
+                        () ->
+                                userService.saveUserRoles(
+                                        10L, new SaveUserRolesRequest(List.of(2L)), OPERATOR_ID))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex ->
+                                assertThat(((ResponseStatusException) ex).getStatusCode())
+                                        .isEqualTo(HttpStatus.FORBIDDEN));
+
+        verify(userRoleRelationRepository, never()).deleteByUserId(any());
+        verify(userRoleRelationRepository, never()).insert(any());
+    }
+
+    @Test
+    @DisplayName("非超级管理员可以保留普通用户已有角色并新增自身权限子集内的角色")
+    void saveUserRolesShouldAllowKeepingExistingRoleAndAddingHeldPermissionRole() {
+        AuthenticationUser user = userEntity(10L, "zhangsan");
+        AuthorizationRole existingRole = enabledRole(2L, "档案管理员");
+        AuthorizationRole newRole = enabledRole(3L, "只读员");
+        AuthorizationUserRoleRelation existingRelation = userRoleRelation(10L, 2L);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
+        when(userRoleRelationRepository.findByUserId(10L)).thenReturn(List.of(existingRelation));
+        when(roleRepository.findByIdIn(List.of(2L))).thenReturn(List.of(existingRole));
+        when(roleRepository.findById(2L)).thenReturn(Optional.of(existingRole));
+        when(roleRepository.findById(3L)).thenReturn(Optional.of(newRole));
+        when(permissionService.isSuperAdmin(OPERATOR_ID)).thenReturn(false);
+        when(permissionService.listUserPermissionCodes(OPERATOR_ID))
+                .thenReturn(List.of("authentication:user:manage", "archive:item:read"));
+        when(permissionService.listRolePermissionCodes(2L))
+                .thenReturn(List.of("archive:item:delete"));
+        when(permissionService.listRolePermissionCodes(3L))
+                .thenReturn(List.of("archive:item:read"));
+
+        userService.saveUserRoles(10L, new SaveUserRolesRequest(List.of(2L, 3L)), OPERATOR_ID);
+
+        verify(userRoleRelationRepository).deleteByUserId(10L);
+        verify(userRoleRelationRepository, org.mockito.Mockito.times(2)).insert(any());
+    }
+
+    @Test
+    @DisplayName("超级管理员可以给用户分配超级管理员角色")
+    void saveUserRolesShouldAllowSuperAdminToAssignSuperAdmin() {
+        AuthenticationUser user = userEntity(10L, "zhangsan");
+        AuthorizationRole superAdminRole =
+                enabledRole(99L, AuthorizationPermissionService.SUPER_ADMIN_ROLE_NAME);
+        AuthorizationUserRoleRelation relation = userRoleRelation(10L, 99L);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(user));
+        when(userRoleRelationRepository.findByUserId(10L)).thenReturn(List.of(), List.of(relation));
+        when(roleRepository.findById(99L)).thenReturn(Optional.of(superAdminRole));
+        when(roleRepository.findByIdIn(List.of(99L))).thenReturn(List.of(superAdminRole));
+        when(permissionService.isSuperAdmin(OPERATOR_ID)).thenReturn(true);
+
+        List<RoleSummary> result =
+                userService.saveUserRoles(10L, new SaveUserRolesRequest(List.of(99L)), OPERATOR_ID);
+
+        verify(userRoleRelationRepository).deleteByUserId(10L);
+        verify(userRoleRelationRepository).insert(any());
+        assertThat(result).singleElement().extracting(RoleSummary::roleName).isEqualTo("超级管理员");
+    }
+
+    @Test
+    @DisplayName("非超级管理员不能修改或停用超级管理员账号")
+    void updateUserShouldRejectModifyingSuperAdminByNonSuperAdmin() {
+        AuthenticationUser target = userEntity(10L, "superadmin");
+        AuthorizationRole superAdminRole =
+                enabledRole(99L, AuthorizationPermissionService.SUPER_ADMIN_ROLE_NAME);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(target));
+        when(userRoleRelationRepository.findByUserId(10L))
+                .thenReturn(List.of(userRoleRelation(10L, 99L)));
+        when(roleRepository.findByIdIn(List.of(99L))).thenReturn(List.of(superAdminRole));
+        when(permissionService.isSuperAdmin(OPERATOR_ID)).thenReturn(false);
+
+        assertThatThrownBy(
+                        () ->
+                                userService.updateUser(
+                                        10L,
+                                        new UpdateAuthenticationUserRequest(
+                                                null, null, null, false),
+                                        OPERATOR_ID))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex ->
+                                assertThat(((ResponseStatusException) ex).getStatusCode())
+                                        .isEqualTo(HttpStatus.FORBIDDEN));
+
+        verify(userRepository, never()).update(any());
+    }
+
+    @Test
+    @DisplayName("超级管理员可以修改超级管理员账号")
+    void updateUserShouldAllowSuperAdminToModifySuperAdmin() {
+        AuthenticationUser target = userEntity(10L, "superadmin");
+        AuthorizationRole superAdminRole =
+                enabledRole(99L, AuthorizationPermissionService.SUPER_ADMIN_ROLE_NAME);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(target));
+        when(userRoleRelationRepository.findByUserId(10L))
+                .thenReturn(List.of(userRoleRelation(10L, 99L)));
+        when(roleRepository.findByIdIn(List.of(99L))).thenReturn(List.of(superAdminRole));
+        when(permissionService.isSuperAdmin(OPERATOR_ID)).thenReturn(true);
+        when(userRepository.update(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        AuthenticationUserDto result =
+                userService.updateUser(
+                        10L,
+                        new UpdateAuthenticationUserRequest("系统超管", null, null, null),
+                        OPERATOR_ID);
+
+        assertThat(result.displayName()).isEqualTo("系统超管");
+        verify(userRepository).update(any());
+    }
+
+    @Test
+    @DisplayName("非超级管理员不能重置超级管理员密码")
+    void resetPasswordShouldRejectSuperAdminTargetByNonSuperAdmin() {
+        AuthenticationUser target = userEntity(10L, "superadmin");
+        AuthorizationRole superAdminRole =
+                enabledRole(99L, AuthorizationPermissionService.SUPER_ADMIN_ROLE_NAME);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(target));
+        when(userRoleRelationRepository.findByUserId(10L))
+                .thenReturn(List.of(userRoleRelation(10L, 99L)));
+        when(roleRepository.findByIdIn(List.of(99L))).thenReturn(List.of(superAdminRole));
+        when(permissionService.isSuperAdmin(OPERATOR_ID)).thenReturn(false);
+
+        assertThatThrownBy(
+                        () ->
+                                userService.resetPassword(
+                                        10L, new ResetPasswordRequest("new-secret"), OPERATOR_ID))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex ->
+                                assertThat(((ResponseStatusException) ex).getStatusCode())
+                                        .isEqualTo(HttpStatus.FORBIDDEN));
+
+        verify(userRepository, never()).update(any());
+        verify(totpCredentialService, never()).clearTransientState(any());
+    }
+
+    @Test
+    @DisplayName("超级管理员可以重置超级管理员密码")
+    void resetPasswordShouldAllowSuperAdminOperator() {
+        AuthenticationUser target = userEntity(10L, "superadmin");
+        AuthorizationRole superAdminRole =
+                enabledRole(99L, AuthorizationPermissionService.SUPER_ADMIN_ROLE_NAME);
+        when(userRepository.findById(10L)).thenReturn(Optional.of(target));
+        when(userRoleRelationRepository.findByUserId(10L))
+                .thenReturn(List.of(userRoleRelation(10L, 99L)));
+        when(roleRepository.findByIdIn(List.of(99L))).thenReturn(List.of(superAdminRole));
+        when(permissionService.isSuperAdmin(OPERATOR_ID)).thenReturn(true);
+        when(passwordEncoder.encode("new-secret")).thenReturn("encoded-new");
+
+        userService.resetPassword(10L, new ResetPasswordRequest("new-secret"), OPERATOR_ID);
+
+        verify(userRepository).update(any());
+        verify(totpCredentialService).clearTransientState(10L);
+    }
+
     // ── 辅助方法 ──
+
+    private static AuthorizationUserRoleRelation userRoleRelation(Long userId, Long roleId) {
+        AuthorizationUserRoleRelation relation = new AuthorizationUserRoleRelation();
+        relation.setUserId(userId);
+        relation.setRoleId(roleId);
+        return relation;
+    }
 
     private void doThrowPermissionDenied() {
         doThrow(new BadRequestException("权限不足", null, "权限不足"))
