@@ -64,12 +64,14 @@ public class ArchiveItemLineTableService {
             throw new BadRequestException("明细表名称不能为空");
         }
         String physicalName =
-                StringUtils.defaultIfBlank(
-                        request.physicalTableName(),
-                        ArchiveDynamicTableNames.stableIdentifier(
-                                "am_archive_item_line_",
-                                category.categoryCode() + "_" + tableCode));
-        validateIdentifier(physicalName, "动态明细表名非法");
+                ArchiveDynamicTableNames.lineTableName(category.categoryCode(), tableCode);
+        ArchiveDynamicTableNames.validateLineTableIdentifier(physicalName, "动态明细表名非法");
+        if (archiveMapper.countItemLineTablesByPhysicalName(physicalName) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "动态明细表已存在");
+        }
+        if (archiveMapper.tableExists(physicalName) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "动态明细物理表已存在");
+        }
         Long id =
                 archiveMapper.insertItemLineTable(
                         categoryId,
@@ -152,7 +154,7 @@ public class ArchiveItemLineTableService {
         if (table.fields().isEmpty()) {
             throw new BadRequestException("明细表没有可建表字段");
         }
-        validateIdentifier(table.physicalTableName(), "动态明细表名非法");
+        ArchiveDynamicTableNames.validateLineTableIdentifier(table.physicalTableName(), "动态明细表名非法");
         for (ArchiveItemLineFieldDto field : table.fields()) {
             validateIdentifier(field.columnName(), "字段列名非法");
         }

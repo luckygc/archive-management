@@ -138,7 +138,7 @@ public class ArchiveItemSearchProjectionSynchronizer {
         for (Map<String, @Nullable Object> lineTable :
                 archiveMapper.listItemLineTables(categoryId)) {
             String tableName = string(lineTable, "physicalTableName");
-            validateIdentifier(tableName, "动态明细表名非法");
+            ArchiveDynamicTableNames.validateLineTableIdentifier(tableName, "动态明细表名非法");
             if (archiveMapper.tableExists(tableName) == 0) {
                 continue;
             }

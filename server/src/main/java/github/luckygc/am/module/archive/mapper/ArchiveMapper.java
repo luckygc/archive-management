@@ -237,6 +237,8 @@ public interface ArchiveMapper {
 
     Map<String, Object> getItemLineTable(@Param("id") Long id);
 
+    int countItemLineTablesByPhysicalName(@Param("physicalTableName") String physicalTableName);
+
     Long insertItemLineTable(
             @Param("categoryId") Long categoryId,
             @Param("tableCode") String tableCode,

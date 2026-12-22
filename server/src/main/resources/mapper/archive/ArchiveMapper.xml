@@ -1052,6 +1052,13 @@
           and lt.deleted_flag = false
     </select>
 
+    <select id="countItemLineTablesByPhysicalName" resultType="int">
+        select count(*)
+        from am_archive_item_line_table
+        where physical_table_name = #{physicalTableName}
+          and deleted_flag = false
+    </select>
+
     <select id="insertItemLineTable" resultType="long" affectData="true" flushCache="true">
         insert into am_archive_item_line_table
             (category_id, table_code, table_name, physical_table_name, sort_order,

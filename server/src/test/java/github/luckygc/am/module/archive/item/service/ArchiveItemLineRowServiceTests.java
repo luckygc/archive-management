@@ -145,13 +145,16 @@ class ArchiveItemLineRowServiceTests {
         when(readService.getItem(3L)).thenReturn(item());
         when(readService.getCategoryByCode("contract")).thenReturn(category());
         when(archiveMapper.listItemLineTables(7L))
-                .thenReturn(List.of(lineTable(false), lineTableRow(5L, "unbuilt_table")));
+                .thenReturn(
+                        List.of(
+                                lineTable(false),
+                                lineTableRow(5L, "am_archive_item_line_unbuilt")));
         when(archiveMapper.listItemLineFields(4L))
                 .thenReturn(List.of(field("party_name", "单位名称", "TEXT", "f_party_name")));
         when(archiveMapper.tableExists("am_archive_item_line_contract_party")).thenReturn(1);
         when(archiveMapper.columnExists("am_archive_item_line_contract_party", "f_party_name"))
                 .thenReturn(1);
-        when(archiveMapper.tableExists("unbuilt_table")).thenReturn(0);
+        when(archiveMapper.tableExists("am_archive_item_line_unbuilt")).thenReturn(0);
 
         List<ArchiveItemLineTableDefinitionResponse> definitions = service.listLineTables(3L, 8L);
 
@@ -390,6 +393,53 @@ class ArchiveItemLineRowServiceTests {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("未构建");
 
+        verify(archiveMapper, never()).listItemLineRows(any(ArchiveItemLineRowPageRequest.class));
+    }
+
+    @Test
+    @DisplayName("条目范围定义入口拒绝缺少动态明细表前缀的物理表名")
+    void listLineTablesShouldRejectUnprefixedPhysicalTableName() {
+        when(readService.getItem(3L)).thenReturn(item());
+        when(readService.getCategoryByCode("contract")).thenReturn(category());
+        when(archiveMapper.listItemLineTables(7L))
+                .thenReturn(List.of(lineTableRow(5L, "am_authentication_user")));
+
+        assertThatThrownBy(() -> service.listLineTables(3L, 8L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("动态明细表名非法");
+
+        verify(archiveMapper, never()).tableExists("am_authentication_user");
+    }
+
+    @Test
+    @DisplayName("明细行读取拒绝缺少动态明细表前缀的物理表名")
+    void listRowsShouldRejectUnprefixedPhysicalTableName() {
+        when(readService.getItem(3L)).thenReturn(item());
+        when(archiveMapper.getItemLineTable(4L))
+                .thenReturn(
+                        Map.of(
+                                "id",
+                                4L,
+                                "categoryId",
+                                7L,
+                                "categoryCode",
+                                "contract",
+                                "tableCode",
+                                "contract_party",
+                                "tableName",
+                                "合同方",
+                                "physicalTableName",
+                                "am_authentication_user",
+                                "sortOrder",
+                                1,
+                                "enabled",
+                                true));
+
+        assertThatThrownBy(() -> service.listRows(3L, 4L, PageRequest.ofSize(10), 8L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("动态明细表名非法");
+
+        verify(archiveMapper, never()).tableExists("am_authentication_user");
         verify(archiveMapper, never()).listItemLineRows(any(ArchiveItemLineRowPageRequest.class));
     }
 
