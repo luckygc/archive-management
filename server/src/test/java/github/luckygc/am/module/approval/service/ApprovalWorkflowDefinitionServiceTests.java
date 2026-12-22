@@ -28,6 +28,7 @@ import github.luckygc.am.module.approval.port.ApprovalProcessEngine;
 import github.luckygc.am.module.approval.repository.ApprovalWorkflowDefinitionDataRepository;
 import github.luckygc.am.module.approval.repository.ApprovalWorkflowDefinitionVersionDataRepository;
 import github.luckygc.am.module.approval.service.ApprovalWorkflowDefinitionService.ApprovalWorkflowDefinitionVersionResponse;
+import github.luckygc.am.module.approval.service.ApprovalWorkflowDefinitionService.CreateApprovalWorkflowDefinitionRequest;
 import github.luckygc.am.module.approval.service.ApprovalWorkflowTypes.ApprovalFlowEdge;
 import github.luckygc.am.module.approval.service.ApprovalWorkflowTypes.ApprovalFlowNode;
 import github.luckygc.am.module.approval.service.ApprovalWorkflowTypes.ApprovalWorkflowGraph;
@@ -135,6 +136,44 @@ class ApprovalWorkflowDefinitionServiceTests {
         }
 
         verify(definitionRepository, never()).update(definition);
+    }
+
+    @Test
+    @DisplayName("创建、修改和发布定义时拒绝包含 JUEL 表达式定界符的名称")
+    void createUpdateAndPublishRejectJuelDelimitersInNames() {
+        for (String maliciousName : List.of("审批 ${applicationContext}", "审批 #{environment}")) {
+            assertThatThrownBy(
+                            () ->
+                                    service.createDefinition(
+                                            new CreateApprovalWorkflowDefinitionRequest(
+                                                    "contract_approval",
+                                                    maliciousName,
+                                                    "contract",
+                                                    graph()),
+                                            9L))
+                    .isInstanceOf(BadRequestException.class);
+
+            ApprovalWorkflowDefinition existing = definition();
+            when(definitionRepository.findById(1L)).thenReturn(java.util.Optional.of(existing));
+            assertThatThrownBy(
+                            () ->
+                                    service.updateDefinition(
+                                            1L,
+                                            jsonMapper.readTree(
+                                                    "{\"definitionName\":\""
+                                                            + maliciousName
+                                                            + "\"}"),
+                                            9L))
+                    .isInstanceOf(BadRequestException.class);
+
+            ApprovalWorkflowDefinition legacyDraft = definition();
+            legacyDraft.setDefinitionName(maliciousName);
+            when(definitionRepository.findById(2L)).thenReturn(java.util.Optional.of(legacyDraft));
+            assertThatThrownBy(() -> service.publishDefinition(2L, 9L))
+                    .isInstanceOf(BadRequestException.class);
+        }
+
+        verify(processEngine, never()).deploy(any(), any(), any());
     }
 
     private ApprovalWorkflowDefinition definition() {

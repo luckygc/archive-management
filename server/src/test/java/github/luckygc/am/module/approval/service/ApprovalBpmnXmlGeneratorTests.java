@@ -1,6 +1,7 @@
 package github.luckygc.am.module.approval.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 
@@ -91,6 +92,37 @@ class ApprovalBpmnXmlGeneratorTests {
         String xml = generator.generate("approval_1", "合同审批", graph);
 
         assertThat(xml).doesNotContain("x') or true");
+    }
+
+    @Test
+    @DisplayName("流程名称或节点名称包含 JUEL 表达式定界符时拒绝生成 XML")
+    void generateShouldRejectJuelDelimitersInProcessAndNodeNames() {
+        ApprovalWorkflowGraph validGraph =
+                new ApprovalWorkflowGraph(
+                        List.of(
+                                simpleNode("start", "开始", ApprovalNodeType.START),
+                                approvalNode("review", "审核", 10L),
+                                simpleNode("end", "结束", ApprovalNodeType.END)),
+                        List.of(
+                                edge("flow_start_review", "start", "review"),
+                                edge("flow_review_end", "review", "end")));
+
+        for (String maliciousName : List.of("合同 ${applicationContext}", "合同 #{environment}")) {
+            assertThatThrownBy(() -> generator.generate("approval_1", maliciousName, validGraph))
+                    .isInstanceOf(IllegalArgumentException.class);
+
+            ApprovalWorkflowGraph maliciousNodeGraph =
+                    new ApprovalWorkflowGraph(
+                            List.of(
+                                    simpleNode("start", "开始", ApprovalNodeType.START),
+                                    approvalNode("review", maliciousName, 10L),
+                                    simpleNode("end", "结束", ApprovalNodeType.END)),
+                            List.of(
+                                    edge("flow_start_review", "start", "review"),
+                                    edge("flow_review_end", "review", "end")));
+            assertThatThrownBy(() -> generator.generate("approval_1", "合同审批", maliciousNodeGraph))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     private ApprovalFlowNode approvalNode(String code, String name, Long... userIds) {

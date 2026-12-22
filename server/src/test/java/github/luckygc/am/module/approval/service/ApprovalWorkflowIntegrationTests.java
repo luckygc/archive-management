@@ -1,6 +1,7 @@
 package github.luckygc.am.module.approval.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import github.luckygc.am.app.ArchiveManagementApplication;
+import github.luckygc.am.common.exception.BadRequestException;
 import github.luckygc.am.module.approval.ApprovalAction;
 import github.luckygc.am.module.approval.ApprovalCandidateStrategy;
 import github.luckygc.am.module.approval.ApprovalConditionOperator;
@@ -176,6 +178,35 @@ class ApprovalWorkflowIntegrationTests extends PostgreSqlContainerTest {
         assertThat(rejected.instance().status()).isEqualTo(ApprovalInstanceStatus.REJECTED);
         assertThat(rejected.opinions()).extracting("action").containsExactly(ApprovalAction.REJECT);
         assertThat(rejected.opinions()).extracting("comment").containsExactly("材料不完整");
+    }
+
+    @Test
+    @DisplayName("拒绝在审批流名称和节点名称中使用 JUEL 表达式定界符")
+    void shouldRejectJuelDelimitersInDefinitionAndNodeNames() {
+        for (String maliciousName : List.of("审批 ${applicationContext}", "审批 #{environment}")) {
+            assertThatThrownBy(
+                            () ->
+                                    definitionService.createDefinition(
+                                            new CreateApprovalWorkflowDefinitionRequest(
+                                                    "bad_def_" + System.nanoTime(),
+                                                    maliciousName,
+                                                    "contract",
+                                                    sequentialGraph(approvalNode("review", "审核"))),
+                                            userId))
+                    .isInstanceOf(BadRequestException.class);
+
+            assertThatThrownBy(
+                            () ->
+                                    definitionService.createDefinition(
+                                            new CreateApprovalWorkflowDefinitionRequest(
+                                                    "bad_node_" + System.nanoTime(),
+                                                    "合同审批",
+                                                    "contract",
+                                                    sequentialGraph(
+                                                            approvalNode("review", maliciousName))),
+                                            userId))
+                    .isInstanceOf(BadRequestException.class);
+        }
     }
 
     private Long pendingTodoId() {
