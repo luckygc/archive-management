@@ -1,16 +1,20 @@
 package github.luckygc.am.infrastructure.flowable;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Map;
 
+import org.flowable.common.engine.api.FlowableException;
 import org.flowable.engine.RepositoryService;
 import org.flowable.engine.RuntimeService;
 import org.flowable.engine.TaskService;
 import org.flowable.engine.repository.Deployment;
 import org.flowable.engine.runtime.ProcessInstance;
+import org.flowable.spring.SpringProcessEngineConfiguration;
 import org.flowable.task.api.Task;
+import org.flowable.variable.service.impl.el.NoExecutionVariableScope;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +57,8 @@ class FlowableCompatibilityTests extends PostgreSqlContainerTest {
     @Autowired private ApprovalProcessEngine approvalProcessEngine;
 
     @Autowired private ApprovalBpmnXmlGenerator bpmnXmlGenerator;
+
+    @Autowired private SpringProcessEngineConfiguration processEngineConfiguration;
 
     @Test
     @DisplayName("流程定义可以部署、启动并查询候选用户任务")
@@ -180,5 +186,28 @@ class FlowableCompatibilityTests extends PostgreSqlContainerTest {
         } finally {
             repositoryService.deleteDeployment(deployment.deploymentId(), true);
         }
+    }
+
+    @Test
+    @DisplayName("Flowable JUEL 仅暴露受控审批条件评估器 Bean 且禁止解析任意 Spring Bean")
+    void expressionManagerShouldOnlyExposeApprovalConditionEvaluatorBean() {
+        assertThat(processEngineConfiguration.getBeans())
+                .containsOnlyKeys("approvalConditionEvaluator");
+
+        var expressionManager = processEngineConfiguration.getExpressionManager();
+        var emptyScope = NoExecutionVariableScope.getSharedInstance();
+
+        assertThat(
+                        expressionManager
+                                .createExpression("${approvalConditionEvaluator}")
+                                .getValue(emptyScope))
+                .isNotNull();
+        assertThatThrownBy(
+                        () ->
+                                expressionManager
+                                        .createExpression("${environment}")
+                                        .getValue(emptyScope))
+                .isInstanceOf(FlowableException.class)
+                .hasMessageContaining("Unknown property used in expression");
     }
 }

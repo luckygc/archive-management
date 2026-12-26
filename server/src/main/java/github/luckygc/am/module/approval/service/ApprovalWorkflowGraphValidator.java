@@ -56,7 +56,7 @@ public class ApprovalWorkflowGraphValidator {
             nodes.add(
                     new ApprovalFlowNode(
                             nodeCode,
-                            requiredText(node.nodeName(), "graph.nodes.nodeName"),
+                            requiredName(node.nodeName(), "graph.nodes.nodeName"),
                             node.nodeType(),
                             node.x(),
                             node.y(),
@@ -319,6 +319,14 @@ public class ApprovalWorkflowGraphValidator {
             throw invalid(field, "编码必须以小写字母开头，且只能包含小写字母、数字、下划线或连字符");
         }
         return code;
+    }
+
+    private String requiredName(String value, String field) {
+        String name = requiredText(value, field);
+        if (name.contains("${") || name.contains("#{")) {
+            throw invalid(field, "名称不能包含表达式定界符 ${ 或 #{");
+        }
+        return name;
     }
 
     private String requiredText(String value, String field) {

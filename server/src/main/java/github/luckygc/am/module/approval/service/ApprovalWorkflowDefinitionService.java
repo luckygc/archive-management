@@ -156,7 +156,7 @@ public class ApprovalWorkflowDefinitionService {
         ApprovalWorkflowGraph graph = graphValidator.validateDraft(request.graph());
         ApprovalWorkflowDefinition definition = new ApprovalWorkflowDefinition();
         definition.setDefinitionCode(code);
-        definition.setDefinitionName(requiredText(request.definitionName(), "definitionName"));
+        definition.setDefinitionName(requiredName(request.definitionName(), "definitionName"));
         definition.setBusinessType(requiredCode(request.businessType(), "businessType"));
         definition.setGraphJson(jsonMapper.writeValueAsString(graph));
         return toResponse(definitionRepository.insert(definition));
@@ -175,7 +175,7 @@ public class ApprovalWorkflowDefinitionService {
         }
         String name =
                 patch.has("definitionName")
-                        ? requiredText(textField(patch, "definitionName"), "definitionName")
+                        ? requiredName(textField(patch, "definitionName"), "definitionName")
                         : definition.getDefinitionName();
         String businessType =
                 patch.has("businessType")
@@ -263,6 +263,7 @@ public class ApprovalWorkflowDefinitionService {
     public ApprovalWorkflowDefinitionVersionResponse publishDefinition(Long id, Long userId) {
         requireManage(userId);
         ApprovalWorkflowDefinition definition = loadDefinition(id);
+        String definitionName = requiredName(definition.getDefinitionName(), "definitionName");
         ApprovalWorkflowGraph graph =
                 graphValidator.validateForPublishing(readGraph(definition.getGraphJson()));
         userManagementService.requireEnabledUsers(
@@ -281,9 +282,8 @@ public class ApprovalWorkflowDefinitionService {
         ApprovalProcessEngine.Deployment deployment =
                 processEngine.deploy(
                         processKey,
-                        definition.getDefinitionName(),
-                        bpmnXmlGenerator.generate(
-                                processKey, definition.getDefinitionName(), graph));
+                        definitionName,
+                        bpmnXmlGenerator.generate(processKey, definitionName, graph));
         LocalDateTime now = LocalDateTime.now(clock);
         ApprovalWorkflowDefinitionVersion version = new ApprovalWorkflowDefinitionVersion();
         version.setDefinitionId(id);
@@ -358,6 +358,14 @@ public class ApprovalWorkflowDefinitionService {
             throw new BadRequestException("编码格式不正确", field, "编码必须以小写字母开头，且只能包含小写字母、数字、下划线或连字符");
         }
         return normalized;
+    }
+
+    private String requiredName(String value, String field) {
+        String name = requiredText(value, field);
+        if (name.contains("${") || name.contains("#{")) {
+            throw new BadRequestException("名称不合法", field, "名称不能包含表达式定界符 ${ 或 #{");
+        }
+        return name;
     }
 
     private String requiredText(String value, String field) {
