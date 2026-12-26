@@ -237,6 +237,12 @@ public class AuthorizationPermissionService {
         return superAdmin && grant.scopes().containsAll(catalogCodes());
     }
 
+    /** 检查目标用户是否持久化持有已启用的超级管理员角色，不受当前访问令牌 scope 影响。 */
+    @Transactional(readOnly = true)
+    public boolean hasSuperAdminRole(Long userId) {
+        return isSuperAdminInternal(userId);
+    }
+
     private boolean isSuperAdminInternal(Long userId) {
         for (AuthorizationUserRoleRelation userRole :
                 userRoleRelationRepository.findByUserId(userId)) {

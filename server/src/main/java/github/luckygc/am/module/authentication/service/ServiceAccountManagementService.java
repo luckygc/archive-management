@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.data.page.CursoredPage;
@@ -101,8 +102,10 @@ public class ServiceAccountManagementService {
         } catch (DataIntegrityViolationException exception) {
             throw nameExists(name);
         }
-        roleService.replaceRoles(
-                account.getId(), request.roleIds() == null ? List.of() : request.roleIds());
+        replaceRolesWithDelegationGuard(
+                account.getId(),
+                request.roleIds() == null ? List.of() : request.roleIds(),
+                operatorUserId);
         return loadResponse(account.getId());
     }
 
@@ -111,6 +114,7 @@ public class ServiceAccountManagementService {
             Long id, UpdateServiceAccountRequest request, Long operatorUserId) {
         requireManage(operatorUserId);
         ServiceAccount account = requireAccount(id);
+        requireCanManageTargetAccount(account.getId(), operatorUserId);
         if (request.name() != null) {
             String name = requireName(request.name());
             ServiceAccount existing = serviceAccountRepository.findByName(name);
@@ -137,7 +141,8 @@ public class ServiceAccountManagementService {
     public ServiceAccountResponse replaceRoles(Long id, List<Long> roleIds, Long operatorUserId) {
         requireManage(operatorUserId);
         ServiceAccount account = requireAccount(id);
-        roleService.replaceRoles(account.getId(), roleIds == null ? List.of() : roleIds);
+        replaceRolesWithDelegationGuard(
+                account.getId(), roleIds == null ? List.of() : roleIds, operatorUserId);
         return loadResponse(account.getId());
     }
 
@@ -145,11 +150,34 @@ public class ServiceAccountManagementService {
     public void delete(Long id, Long operatorUserId) {
         requireManage(operatorUserId);
         ServiceAccount account = requireAccount(id);
+        requireCanManageTargetAccount(account.getId(), operatorUserId);
         account.setDeletedAt(LocalDateTime.now(clock));
         serviceAccountRepository.update(account);
         serviceAccountRepository.delete(account);
         roleService.clearRoles(account.getId());
         tokenUsageService.revokeActiveForServiceAccount(account.getId());
+    }
+
+    private void replaceRolesWithDelegationGuard(
+            Long serviceAccountId, List<Long> roleIds, Long operatorUserId) {
+        boolean operatorIsSuperAdmin = permissionService.isSuperAdmin(operatorUserId);
+        Set<String> operatorPermissions =
+                operatorIsSuperAdmin
+                        ? Set.of()
+                        : Set.copyOf(permissionService.listUserPermissionCodes(operatorUserId));
+        roleService.replaceRoles(
+                serviceAccountId,
+                roleIds,
+                operatorIsSuperAdmin,
+                operatorPermissions,
+                permissionService::listRolePermissionCodes);
+    }
+
+    private void requireCanManageTargetAccount(Long serviceAccountId, Long operatorUserId) {
+        if (roleService.hasSuperAdminRole(serviceAccountId)
+                && !permissionService.isSuperAdmin(operatorUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "权限不足");
+        }
     }
 
     private ServiceAccountResponse loadResponse(Long id) {

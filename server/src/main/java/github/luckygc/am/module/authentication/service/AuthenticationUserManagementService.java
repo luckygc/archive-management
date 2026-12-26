@@ -2,6 +2,7 @@ package github.luckygc.am.module.authentication.service;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import jakarta.data.page.CursoredPage;
 import jakarta.data.page.PageRequest;
@@ -10,9 +11,11 @@ import jakarta.data.restrict.Restriction;
 
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
@@ -148,6 +151,7 @@ public class AuthenticationUserManagementService {
                 userRepository
                         .findById(id)
                         .orElseThrow(() -> new BadRequestException("用户不存在", "id", "用户不存在"));
+        requireCanManageTargetUser(user.getId(), operatorUserId);
         String displayName = user.getDisplayName();
         if (request.displayName() != null) {
             displayName = StringUtils.trimToNull(request.displayName());
@@ -197,6 +201,7 @@ public class AuthenticationUserManagementService {
                 userRepository
                         .findById(id)
                         .orElseThrow(() -> new BadRequestException("用户不存在", "id", "用户不存在"));
+        requireCanManageTargetUser(user.getId(), operatorUserId);
         user.setPassword(passwordEncoder.encode(request.newPassword()));
         userRepository.update(user);
         totpCredentialService.clearTransientState(user.getId());
@@ -227,8 +232,25 @@ public class AuthenticationUserManagementService {
                 userRepository
                         .findById(id)
                         .orElseThrow(() -> new BadRequestException("用户不存在", "id", "用户不存在"));
-        userRoleService.replaceUserRoles(user.getId(), request.roleIds());
+        boolean operatorIsSuperAdmin = permissionService.isSuperAdmin(operatorUserId);
+        Set<String> operatorPermissions =
+                operatorIsSuperAdmin
+                        ? Set.of()
+                        : Set.copyOf(permissionService.listUserPermissionCodes(operatorUserId));
+        userRoleService.replaceUserRoles(
+                user.getId(),
+                request.roleIds() == null ? List.of() : request.roleIds(),
+                operatorIsSuperAdmin,
+                operatorPermissions,
+                permissionService::listRolePermissionCodes);
         return listUserRolesInternal(id, operatorUserId);
+    }
+
+    private void requireCanManageTargetUser(Long targetUserId, Long operatorUserId) {
+        if (userRoleService.hasSuperAdminRole(targetUserId)
+                && !permissionService.isSuperAdmin(operatorUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "权限不足");
+        }
     }
 
     private void requireUserManage(Long operatorUserId) {

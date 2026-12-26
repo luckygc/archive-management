@@ -260,6 +260,10 @@ public class TotpCredentialService {
         permissionService.requirePermission(
                 operatorUserId, AuthorizationPermissionCode.AUTHENTICATION_USER_MANAGE);
         AuthenticationUser target = requireUser(targetUserId);
+        if (permissionService.hasSuperAdminRole(target.getId())
+                && !permissionService.isSuperAdmin(operatorUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "权限不足");
+        }
         credentialRepository.deleteByUserId(targetUserId);
         clearTransientStateInternal(targetUserId);
         auditService.recordTotpCredentialEvent(

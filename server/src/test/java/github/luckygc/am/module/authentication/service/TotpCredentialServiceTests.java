@@ -1,6 +1,7 @@
 package github.luckygc.am.module.authentication.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -21,8 +22,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 
 import github.luckygc.am.module.authentication.AuthenticationTotpCredential;
 import github.luckygc.am.module.authentication.AuthenticationTotpEnrollment;
@@ -153,6 +156,42 @@ class TotpCredentialServiceTests {
         verify(enrollmentRepository).deleteByUserId(7L);
         verify(challengeRepository).deleteByUserId(7L);
         verify(textEncryptor, never()).decrypt(any());
+    }
+
+    @Test
+    @DisplayName("非超级管理员不能清除超级管理员的 TOTP 凭据")
+    void resetCredentialShouldRejectSuperAdminTargetByNonSuperAdmin() {
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user()));
+        when(permissionService.hasSuperAdminRole(7L)).thenReturn(true);
+        when(permissionService.isSuperAdmin(9L)).thenReturn(false);
+
+        assertThatThrownBy(
+                        () ->
+                                service.resetCredential(
+                                        7L, 9L, "operator", mock(HttpServletRequest.class)))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex ->
+                                assertThat(((ResponseStatusException) ex).getStatusCode())
+                                        .isEqualTo(HttpStatus.FORBIDDEN));
+
+        verify(credentialRepository, never()).deleteByUserId(any());
+        verify(enrollmentRepository, never()).deleteByUserId(any());
+        verify(challengeRepository, never()).deleteByUserId(any());
+    }
+
+    @Test
+    @DisplayName("超级管理员可以清除超级管理员的 TOTP 凭据")
+    void resetCredentialShouldAllowSuperAdminOperator() {
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user()));
+        when(permissionService.hasSuperAdminRole(7L)).thenReturn(true);
+        when(permissionService.isSuperAdmin(9L)).thenReturn(true);
+
+        service.resetCredential(7L, 9L, "superadmin", mock(HttpServletRequest.class));
+
+        verify(credentialRepository).deleteByUserId(7L);
+        verify(enrollmentRepository).deleteByUserId(7L);
+        verify(challengeRepository).deleteByUserId(7L);
     }
 
     private AuthenticationUser user() {
