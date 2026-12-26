@@ -76,6 +76,20 @@ class ArchiveItemSearchProjectionLineIdentifierTests {
     }
 
     @Test
+    @DisplayName("非受管前缀明细物理表名不得进入 schema 探测或动态 SQL")
+    void shouldRejectUnmanagedLineTablePrefixBeforeMapperUse() {
+        when(archiveMapper.listItemLineTables(7L)).thenReturn(List.of(lineTable("am_user")));
+
+        assertThatThrownBy(() -> service.synchronize(3L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("动态明细表名非法");
+
+        verify(archiveMapper, never()).tableExists("am_user");
+        verify(archiveMapper, never())
+                .listItemLineRowsForProjection(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     @DisplayName("超长明细列名不得进入动态投影 SQL")
     void shouldRejectOverlongLineColumnBeforeDynamicSql() {
         when(archiveMapper.listItemLineTables(7L))
@@ -186,6 +200,24 @@ class ArchiveItemSearchProjectionLineIdentifierTests {
         verify(archiveMapper).replaceSearchProjection(1L, "题名 合同甲\n相对方 甲方", 1);
         verify(archiveMapper).replaceSearchProjection(2L, "题名 合同乙", 1);
         verify(archiveMapper).replaceSearchProjection(3L, "题名 合同丙\n相对方 丙方", 1);
+    }
+
+    @Test
+    @DisplayName("批量同步在读取字段前拒绝非受管明细表和系统保留表")
+    void batchShouldRejectUnmanagedAndReservedLineTablesBeforeFieldLookup() {
+        when(categoryService.getCategory(7L)).thenReturn(category());
+        for (String name :
+                List.of("am_user", "am_archive_item_line_table", "am_archive_item_line_field")) {
+            when(archiveMapper.listItemLineTables(7L)).thenReturn(List.of(lineTable(name)));
+
+            assertThatThrownBy(() -> service.synchronizeBatch(7L, List.of(1L)))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessageContaining("动态明细表名非法");
+        }
+
+        verify(archiveMapper, never()).listItemLineFields(anyLong());
+        verify(archiveMapper, never()).listTableColumns(anyList());
+        verify(archiveMapper, never()).listItemLineRowsForProjectionBatch(any());
     }
 
     @Test

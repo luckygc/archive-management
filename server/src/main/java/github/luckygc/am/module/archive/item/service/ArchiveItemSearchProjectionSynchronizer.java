@@ -204,7 +204,7 @@ public class ArchiveItemSearchProjectionSynchronizer {
         for (Map<String, @Nullable Object> lineTable :
                 archiveMapper.listItemLineTables(categoryId)) {
             String tableName = string(lineTable, "physicalTableName");
-            validateIdentifier(tableName, "动态明细表名非法");
+            ArchiveDynamicTableNames.validateLineTableName(tableName);
             if (archiveMapper.tableExists(tableName) == 0) {
                 continue;
             }
@@ -240,7 +240,7 @@ public class ArchiveItemSearchProjectionSynchronizer {
         for (Map<String, @Nullable Object> lineTable :
                 archiveMapper.listItemLineTables(categoryId)) {
             String tableName = string(lineTable, "physicalTableName");
-            validateIdentifier(tableName, "动态明细表名非法");
+            ArchiveDynamicTableNames.validateLineTableName(tableName);
             List<Map<String, @Nullable Object>> fields =
                     archiveMapper.listItemLineFields(number(lineTable, "id").longValue());
             List<String> selectColumns = new ArrayList<>();
