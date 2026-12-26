@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AmAccessibleField from "@/shared/components/AmAccessibleField.vue";
 import { AmDataTable } from "@/shared/components/data-table";
 
 import {
@@ -65,6 +66,7 @@ const {
                         clearable
                         filterable
                         placeholder="搜索并选择角色"
+                        aria-label="搜索并选择角色"
                     >
                         <el-option
                             v-for="item in roles"
@@ -80,6 +82,7 @@ const {
                         clearable
                         filterable
                         placeholder="搜索并选择用户"
+                        aria-label="搜索并选择用户"
                     >
                         <el-option
                             v-for="item in users"
@@ -95,6 +98,7 @@ const {
                         clearable
                         filterable
                         placeholder="搜索并选择部门"
+                        aria-label="搜索并选择部门"
                     >
                         <el-option
                             v-for="item in departments"
@@ -217,14 +221,18 @@ const {
             width="640px"
             destroy-on-close
         >
-            <el-select v-model="editingPermissionCodes" multiple placeholder="选择功能权限">
-                <el-option
-                    v-for="item in allPermissions"
-                    :key="item.permissionCode"
-                    :label="permissionOptionLabel(item)"
-                    :value="item.permissionCode"
-                />
-            </el-select>
+            <el-form label-position="top">
+                <AmAccessibleField label="功能权限">
+                    <el-select v-model="editingPermissionCodes" multiple placeholder="选择功能权限">
+                        <el-option
+                            v-for="item in allPermissions"
+                            :key="item.permissionCode"
+                            :label="permissionOptionLabel(item)"
+                            :value="item.permissionCode"
+                        />
+                    </el-select>
+                </AmAccessibleField>
+            </el-form>
             <template #footer>
                 <el-button @click="permissionModalOpen = false">取消</el-button>
                 <el-button :loading="saving" type="primary" @click="savePermissions"
@@ -240,14 +248,18 @@ const {
             width="640px"
             destroy-on-close
         >
-            <el-select v-model="editingScopeIds" multiple placeholder="选择数据范围">
-                <el-option
-                    v-for="item in allScopes"
-                    :key="item.id"
-                    :label="item.scopeName"
-                    :value="item.id"
-                />
-            </el-select>
+            <el-form label-position="top">
+                <AmAccessibleField label="数据范围">
+                    <el-select v-model="editingScopeIds" multiple placeholder="选择数据范围">
+                        <el-option
+                            v-for="item in allScopes"
+                            :key="item.id"
+                            :label="item.scopeName"
+                            :value="item.id"
+                        />
+                    </el-select>
+                </AmAccessibleField>
+            </el-form>
             <template #footer>
                 <el-button @click="scopeModalOpen = false">取消</el-button>
                 <el-button :loading="saving" type="primary" @click="saveScopes">保存</el-button>

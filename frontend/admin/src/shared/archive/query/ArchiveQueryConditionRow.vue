@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { Delete } from "@element-plus/icons-vue";
 
+import AmAccessibleField from "@/shared/components/AmAccessibleField.vue";
 import type { ArchiveFieldDto } from "@/shared/types/archive-metadata";
 import ArchiveQueryValueInput from "./ArchiveQueryValueInput.vue";
 import type { QueryConditionDraft } from "./archiveQueryTypes";
@@ -37,25 +38,34 @@ function update(key: keyof QueryConditionDraft, value: unknown) {
 
 <template>
     <div class="condition-row">
-        <el-form-item
+        <AmAccessibleField
+            label="字段"
+            hide-label
             :prop="fieldPath"
             :rules="[{ required: true, message: '请选择查询字段', trigger: 'change' }]"
         >
-            <el-select
-                :model-value="modelValue.fieldCode"
-                filterable
-                placeholder="字段"
-                @update:model-value="update('fieldCode', $event)"
-            >
-                <el-option
-                    v-for="field in fields"
-                    :key="field.fieldCode"
-                    :label="field.fieldName"
-                    :value="field.fieldCode"
-                />
-            </el-select>
-        </el-form-item>
-        <el-select :model-value="modelValue.op ?? 'EQ'" @update:model-value="update('op', $event)">
+            <template #default="{ ariaLabel }">
+                <el-select
+                    :model-value="modelValue.fieldCode"
+                    filterable
+                    placeholder="字段"
+                    :aria-label="ariaLabel"
+                    @update:model-value="update('fieldCode', $event)"
+                >
+                    <el-option
+                        v-for="field in fields"
+                        :key="field.fieldCode"
+                        :label="field.fieldName"
+                        :value="field.fieldCode"
+                    />
+                </el-select>
+            </template>
+        </AmAccessibleField>
+        <el-select
+            :model-value="modelValue.op ?? 'EQ'"
+            aria-label="操作符"
+            @update:model-value="update('op', $event)"
+        >
             <el-option
                 v-for="option in operatorOptions"
                 :key="option.value"
@@ -68,12 +78,14 @@ function update(key: keyof QueryConditionDraft, value: unknown) {
                 :model-value="modelValue.startValue"
                 :field="selectedField"
                 placeholder="开始值"
+                aria-label="开始值"
                 @update:model-value="update('startValue', $event)"
             />
             <ArchiveQueryValueInput
                 :model-value="modelValue.endValue"
                 :field="selectedField"
                 placeholder="结束值"
+                aria-label="结束值"
                 @update:model-value="update('endValue', $event)"
             />
         </template>
@@ -81,12 +93,14 @@ function update(key: keyof QueryConditionDraft, value: unknown) {
             v-else-if="modelValue.op === 'IS_EMPTY' || modelValue.op === 'IS_NOT_EMPTY'"
             disabled
             placeholder="无需输入值"
+            aria-label="无需输入值"
         />
         <ArchiveQueryValueInput
             v-else
             :model-value="modelValue.value"
             :field="selectedField"
             placeholder="查询值"
+            aria-label="查询值"
             @update:model-value="update('value', $event)"
         />
         <el-button

@@ -3,6 +3,7 @@ import { Search } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import { onMounted, reactive, ref } from "vue";
 
+import AmAccessibleField from "@/shared/components/AmAccessibleField.vue";
 import CursorPagination from "@/shared/components/CursorPagination.vue";
 import { AmDataTable } from "@/shared/components/data-table";
 import { listAccessTokenCalls } from "@/shared/api/service-account";
@@ -83,12 +84,28 @@ onMounted(loadCalls);
         </div>
         <el-card class="am-page__filter" shadow="never">
             <el-form :inline="true" @submit.prevent="search">
-                <el-form-item>
-                    <el-input v-model="form.serviceAccountId" clearable placeholder="服务账号 ID" style="width: 160px" />
-                </el-form-item>
-                <el-form-item>
-                    <el-input v-model="form.tokenId" clearable placeholder="令牌 ID" style="width: 160px" />
-                </el-form-item>
+                <AmAccessibleField label="服务账号 ID" hide-label>
+                    <template #default="{ ariaLabel }">
+                        <el-input
+                            v-model="form.serviceAccountId"
+                            clearable
+                            placeholder="服务账号 ID"
+                            :aria-label="ariaLabel"
+                            style="width: 160px"
+                        />
+                    </template>
+                </AmAccessibleField>
+                <AmAccessibleField label="令牌 ID" hide-label>
+                    <template #default="{ ariaLabel }">
+                        <el-input
+                            v-model="form.tokenId"
+                            clearable
+                            placeholder="令牌 ID"
+                            :aria-label="ariaLabel"
+                            style="width: 160px"
+                        />
+                    </template>
+                </AmAccessibleField>
                 <el-form-item>
                     <el-button native-type="submit" type="primary" :icon="Search">查询</el-button>
                     <el-button @click="reset">重置</el-button>

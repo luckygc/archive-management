@@ -26,7 +26,7 @@ const emit = defineEmits<{
             <div class="runtime-filter__grid">
                 <label>
                     <span>状态</span>
-                    <el-select v-model="status" clearable placeholder="全部状态">
+                    <el-select v-model="status" clearable placeholder="全部状态" aria-label="状态">
                         <el-option label="草稿" value="DRAFT" />
                         <el-option label="已发布" value="PUBLISHED" />
                     </el-select>
@@ -37,6 +37,7 @@ const emit = defineEmits<{
                         v-model="triggerPoint"
                         clearable
                         placeholder="全部触发点"
+                        aria-label="触发点"
                         @change="emit('refresh')"
                     >
                         <el-option
@@ -118,6 +119,7 @@ const emit = defineEmits<{
                     <el-switch
                         :model-value="row.enabled"
                         :disabled="row.status !== 'PUBLISHED'"
+                        :aria-label="`启用规则 ${row.definitionName}`"
                         @change="emit('enable', row, Boolean($event))"
                     />
                 </template>

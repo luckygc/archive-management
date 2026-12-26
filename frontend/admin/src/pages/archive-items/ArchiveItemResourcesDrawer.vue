@@ -65,11 +65,13 @@ function formatSize(size: number) {
                             v-model="fileForm.usageType"
                             :disabled="!canCreateFile"
                             placeholder="用途"
+                            aria-label="用途"
                         />
                         <el-input-number
                             v-model="fileForm.displayOrder"
                             :disabled="!canCreateFile"
                             placeholder="顺序"
+                            aria-label="顺序"
                         />
                         <el-button
                             type="primary"

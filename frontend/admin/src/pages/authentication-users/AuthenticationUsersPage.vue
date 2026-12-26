@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AmAccessibleField from "@/shared/components/AmAccessibleField.vue";
 import { AmDataTable } from "@/shared/components/data-table";
 
 import { useAuthenticationUsers } from "./useAuthenticationUsers";
@@ -51,6 +52,7 @@ const {
                     v-model="keywordInput"
                     clearable
                     placeholder="搜索用户名或显示名称"
+                    aria-label="搜索用户名或显示名称"
                     style="width: 260px"
                     @keyup.enter="searchUsers"
                     @clear="clearSearch"
@@ -197,17 +199,24 @@ const {
                     type="error"
                     show-icon
                     :closable="false"
-                /><el-select
-                    v-model="selectedRoleIds"
-                    multiple
-                    placeholder="选择角色"
-                    style="width: 100%; margin-top: 12px"
-                    ><el-option
-                        v-for="role in roles"
-                        :key="role.id"
-                        :label="role.roleName"
-                        :value="role.id"
-                /></el-select>
+                />
+                <el-form label-position="top" style="margin-top: 12px">
+                    <AmAccessibleField label="角色">
+                        <el-select
+                            v-model="selectedRoleIds"
+                            multiple
+                            placeholder="选择角色"
+                            style="width: 100%"
+                        >
+                            <el-option
+                                v-for="role in roles"
+                                :key="role.id"
+                                :label="role.roleName"
+                                :value="role.id"
+                            />
+                        </el-select>
+                    </AmAccessibleField>
+                </el-form>
             </div>
             <template #footer
                 ><el-button @click="closeRoleModal">取消</el-button

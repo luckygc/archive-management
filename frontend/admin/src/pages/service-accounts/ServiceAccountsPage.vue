@@ -20,6 +20,7 @@ import type {
     ServiceAccountStatus,
 } from "@/shared/types/service-account";
 import { requestErrorMessage } from "@/shared/requestError";
+import AmAccessibleField from "@/shared/components/AmAccessibleField.vue";
 import CursorPagination from "@/shared/components/CursorPagination.vue";
 import { AmDataTable } from "@/shared/components/data-table";
 import { ElMessage, ElMessageBox } from "element-plus";
@@ -334,9 +335,24 @@ onMounted(async () => {
         </el-dialog>
 
         <el-dialog v-model="roleOpen" title="绑定角色" width="480px">
-            <el-select v-model="selectedRoleIds" multiple filterable placeholder="选择角色" style="width: 100%">
-                <el-option v-for="role in roles" :key="role.id" :label="role.roleName" :value="role.id" />
-            </el-select>
+            <el-form label-position="top">
+                <AmAccessibleField label="绑定角色">
+                    <el-select
+                        v-model="selectedRoleIds"
+                        multiple
+                        filterable
+                        placeholder="选择角色"
+                        style="width: 100%"
+                    >
+                        <el-option
+                            v-for="role in roles"
+                            :key="role.id"
+                            :label="role.roleName"
+                            :value="role.id"
+                        />
+                    </el-select>
+                </AmAccessibleField>
+            </el-form>
             <el-text type="info">数据范围只来自这些启用角色，不继承负责人的个人或部门范围。</el-text>
             <template #footer>
                 <el-button @click="roleOpen = false">取消</el-button>
@@ -346,24 +362,37 @@ onMounted(async () => {
 
         <el-dialog v-model="tokenOpen" :title="`令牌 · ${current?.name ?? ''}`" width="760px">
             <el-form :inline="true">
-                <el-form-item>
-                    <el-input v-model="tokenForm.name" placeholder="令牌名称" style="width: 160px" />
-                </el-form-item>
-                <el-form-item>
-                    <el-date-picker
-                        v-model="tokenForm.expiresAt"
-                        type="datetime"
-                        value-format="YYYY-MM-DDTHH:mm:ss"
-                        placeholder="过期时间"
-                    />
-                </el-form-item>
-                <el-form-item>
-                    <el-input
-                        v-model="tokenForm.scopes"
-                        placeholder="权限点，留空则默认 archive:item:read"
-                        style="width: 280px"
-                    />
-                </el-form-item>
+                <AmAccessibleField label="令牌名称" hide-label>
+                    <template #default="{ ariaLabel }">
+                        <el-input
+                            v-model="tokenForm.name"
+                            placeholder="令牌名称"
+                            :aria-label="ariaLabel"
+                            style="width: 160px"
+                        />
+                    </template>
+                </AmAccessibleField>
+                <AmAccessibleField label="过期时间" hide-label>
+                    <template #default="{ ariaLabel }">
+                        <el-date-picker
+                            v-model="tokenForm.expiresAt"
+                            type="datetime"
+                            value-format="YYYY-MM-DDTHH:mm:ss"
+                            placeholder="过期时间"
+                            :aria-label="ariaLabel"
+                        />
+                    </template>
+                </AmAccessibleField>
+                <AmAccessibleField label="权限点" hide-label>
+                    <template #default="{ ariaLabel }">
+                        <el-input
+                            v-model="tokenForm.scopes"
+                            placeholder="权限点，留空则默认 archive:item:read"
+                            :aria-label="ariaLabel"
+                            style="width: 280px"
+                        />
+                    </template>
+                </AmAccessibleField>
                 <el-form-item>
                     <el-button type="primary" :loading="saving" @click="issueToken">签发</el-button>
                 </el-form-item>
@@ -396,7 +425,11 @@ onMounted(async () => {
                 show-icon
                 :closable="false"
             />
-            <el-input class="secret-input" :model-value="issued?.secret ?? ''" readonly type="textarea" :rows="3" />
+            <el-form label-position="top" class="secret-input">
+                <AmAccessibleField label="令牌明文">
+                    <el-input :model-value="issued?.secret ?? ''" readonly type="textarea" :rows="3" />
+                </AmAccessibleField>
+            </el-form>
             <template #footer>
                 <el-button @click="copySecret">复制</el-button>
                 <el-button type="primary" @click="closeSecret">我已保存</el-button>

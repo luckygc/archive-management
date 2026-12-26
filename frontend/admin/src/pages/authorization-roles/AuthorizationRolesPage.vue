@@ -11,6 +11,7 @@ import {
     saveRolePermissions,
     updateAuthorizationRole,
 } from "@/shared/api/authorization";
+import AmAccessibleField from "@/shared/components/AmAccessibleField.vue";
 import { AmDataTable } from "@/shared/components/data-table";
 import type {
     AuthorizationPermissionDto,
@@ -274,17 +275,24 @@ async function savePermissions() {
                     type="error"
                     show-icon
                     :closable="false"
-                /><el-select
-                    v-model="selectedPermissionCodes"
-                    multiple
-                    placeholder="选择功能权限"
-                    style="width: 100%; margin-top: 12px"
-                    ><el-option
-                        v-for="permission in permissions"
-                        :key="permission.permissionCode"
-                        :label="permission.permissionName"
-                        :value="permission.permissionCode"
-                /></el-select>
+                />
+                <el-form label-position="top" style="margin-top: 12px">
+                    <AmAccessibleField label="功能权限">
+                        <el-select
+                            v-model="selectedPermissionCodes"
+                            multiple
+                            placeholder="选择功能权限"
+                            style="width: 100%"
+                        >
+                            <el-option
+                                v-for="permission in permissions"
+                                :key="permission.permissionCode"
+                                :label="permission.permissionName"
+                                :value="permission.permissionCode"
+                            />
+                        </el-select>
+                    </AmAccessibleField>
+                </el-form>
             </div>
             <template #footer
                 ><el-button @click="closePermissionModal">取消</el-button
