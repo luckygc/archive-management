@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -62,7 +62,29 @@ class ArchiveItemSearchProjectionRebuildProcessorTests {
                 .isEqualTo(ArchiveItemSearchProjectionRebuildJobStatus.SUCCEEDED);
         assertThat(job.getProcessedCount()).isEqualTo(250);
         assertThat(job.getLastProcessedItemId()).isEqualTo(250L);
-        verify(synchronizer, times(250)).synchronize(anyLong());
+        verify(synchronizer).synchronizeBatch(3L, ids(1, 100));
+        verify(synchronizer).synchronizeBatch(3L, ids(101, 200));
+        verify(synchronizer).synchronizeBatch(3L, ids(201, 250));
+        verify(synchronizer, never()).synchronize(anyLong());
+    }
+
+    @Test
+    @DisplayName("批次为空时不触发批量同步并直接完成任务")
+    void emptyBatchCompletesWithoutSynchronizeBatch() {
+        ArchiveItemSearchProjectionRebuildJob job = queuedJob(10L, 10);
+        when(repository.findById(17L)).thenReturn(Optional.of(job));
+        when(repository.update(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(archiveMapper.listItemIdsForSearchRebuild(
+                        eq("am_archive_item_contract"), anyLong(), eq(10L), anyInt()))
+                .thenReturn(List.of());
+
+        processor.markRunning(17L);
+        processor.processNextBatch(17L);
+
+        assertThat(job.getStatus())
+                .isEqualTo(ArchiveItemSearchProjectionRebuildJobStatus.SUCCEEDED);
+        verify(synchronizer, never()).synchronizeBatch(anyLong(), any());
+        verify(synchronizer, never()).synchronize(anyLong());
     }
 
     @Test

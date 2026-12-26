@@ -75,10 +75,8 @@ public class ArchiveItemSearchProjectionRebuildProcessor {
                         job.getTableName(), afterId, job.getMaxItemId(), BATCH_SIZE + 1);
         boolean hasMore = candidates.size() > BATCH_SIZE;
         List<Long> batch = hasMore ? candidates.subList(0, BATCH_SIZE) : candidates;
-        for (Long itemId : batch) {
-            synchronizer.synchronize(itemId);
-        }
         if (!batch.isEmpty()) {
+            synchronizer.synchronizeBatch(job.getCategoryId(), batch);
             job.setLastProcessedItemId(batch.getLast());
             job.setProcessedCount(job.getProcessedCount() + batch.size());
         }

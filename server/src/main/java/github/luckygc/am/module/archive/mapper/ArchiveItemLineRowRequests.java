@@ -24,6 +24,9 @@ public final class ArchiveItemLineRowRequests {
     public record ArchiveItemLineRowProjectionRequest(
             String tableName, Long itemId, List<String> selectColumns) {}
 
+    public record ArchiveItemLineRowBatchProjectionRequest(
+            String tableName, List<Long> itemIds, List<String> selectColumns) {}
+
     public record ArchiveItemLineRowInsertRequest(
             String tableName, Long itemId, int lineOrder, List<ArchiveSqlAssignment> assignments) {}
 
