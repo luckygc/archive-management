@@ -1,23 +1,42 @@
 package github.luckygc.am.module.archive.metadata;
 
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 
+import github.luckygc.am.common.exception.BadRequestException;
 import github.luckygc.am.module.archive.ArchiveLevel;
 import github.luckygc.am.module.archive.metadata.service.ArchiveMetadataTypes.ArchiveCategoryDto;
 
 /** 动态档案表命名规则。 */
 public final class ArchiveDynamicTableNames {
 
+    public static final String ITEM_LINE_TABLE_PREFIX = "am_archive_item_line_";
+
     private static final int POSTGRESQL_IDENTIFIER_LIMIT = 63;
     private static final int HASH_SUFFIX_LENGTH = 12;
+    private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("[a-z][a-z0-9_]*");
     private static final Pattern NON_IDENTIFIER_CHARS = Pattern.compile("[^a-z0-9_]+");
     private static final Pattern REPEATED_UNDERSCORES = Pattern.compile("_+");
+    private static final Set<String> RESERVED_ITEM_LINE_TABLE_NAMES =
+            Set.of("am_archive_item_line_table", "am_archive_item_line_field");
 
     private ArchiveDynamicTableNames() {}
+
+    public static void validateLineTableName(@Nullable String tableName) {
+        if (StringUtils.isBlank(tableName)
+                || tableName.length() > POSTGRESQL_IDENTIFIER_LIMIT
+                || !tableName.startsWith(ITEM_LINE_TABLE_PREFIX)
+                || tableName.length() == ITEM_LINE_TABLE_PREFIX.length()
+                || RESERVED_ITEM_LINE_TABLE_NAMES.contains(tableName)
+                || !IDENTIFIER_PATTERN.matcher(tableName).matches()) {
+            throw new BadRequestException("动态明细表名非法");
+        }
+    }
 
     public static ArchiveLevel normalizeArchiveLevel(ArchiveLevel archiveLevel) {
         return archiveLevel == null ? ArchiveLevel.ITEM : archiveLevel;

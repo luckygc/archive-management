@@ -62,6 +62,20 @@ class ArchiveItemSearchProjectionLineIdentifierTests {
     }
 
     @Test
+    @DisplayName("非受管前缀明细物理表名不得进入 schema 探测或动态 SQL")
+    void shouldRejectUnmanagedLineTablePrefixBeforeMapperUse() {
+        when(archiveMapper.listItemLineTables(7L)).thenReturn(List.of(lineTable("am_user")));
+
+        assertThatThrownBy(() -> service.synchronize(3L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("动态明细表名非法");
+
+        verify(archiveMapper, never()).tableExists("am_user");
+        verify(archiveMapper, never())
+                .listItemLineRowsForProjection(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     @DisplayName("超长明细列名不得进入动态投影 SQL")
     void shouldRejectOverlongLineColumnBeforeDynamicSql() {
         when(archiveMapper.listItemLineTables(7L))
