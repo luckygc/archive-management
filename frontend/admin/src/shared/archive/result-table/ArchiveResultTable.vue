@@ -132,7 +132,8 @@ function sortChange(sorting: AmDataTableSortingState) {
             @sorting-change="sortChange"
         >
             <template #cell-locked_flag="{ row }"
-                ><el-icon v-if="row.locked_flag" aria-label="已锁定"><Lock /></el-icon
+                ><el-icon v-if="row.locked_flag" role="img" aria-label="已锁定"
+                    ><Lock aria-hidden="true" /></el-icon
             ></template>
             <template #cell-actions="{ row }"><slot name="actions" :row="row" /></template>
         </AmDataTable>

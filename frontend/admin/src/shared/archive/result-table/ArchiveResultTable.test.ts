@@ -26,6 +26,23 @@ describe("ArchiveResultTable", () => {
             ],
         ]);
     });
+
+    it("锁定图标暴露 role=img 和可访问名称并隐藏内部装饰图标", () => {
+        const result = archiveResult();
+        result.items = [
+            { id: 1, f_formed_date: "2026-01-12", locked_flag: true },
+            { id: 2, f_formed_date: "2026-01-13", locked_flag: false },
+        ];
+        render(ArchiveResultTable, {
+            props: { result, showLockColumn: true },
+            global: { plugins: [ElementPlus] },
+        });
+
+        const lockIcons = screen.getAllByRole("img", { name: "已锁定" });
+        expect(lockIcons).toHaveLength(1);
+        const svg = lockIcons[0]!.querySelector("svg");
+        expect(svg).toHaveAttribute("aria-hidden", "true");
+    });
 });
 function archiveResult(): ArchiveRecordListDto {
     return {
