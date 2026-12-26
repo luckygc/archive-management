@@ -263,7 +263,7 @@ public class AuthorizationPermissionService {
         boolean allowed =
                 isSuperAdminInternal(userId)
                         || listUserPermissionCodesInternal(userId).contains(permissionCode);
-        return grant == null || (allowed && grant.scopes().contains(permissionCode));
+        return allowed && (grant == null || grant.scopes().contains(permissionCode));
     }
 
     private boolean hasServiceAccountPermission(Long serviceAccountId, String permissionCode) {
